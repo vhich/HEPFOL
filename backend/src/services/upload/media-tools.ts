@@ -1,6 +1,6 @@
 import { execa } from "execa";
-import fs from "fs/promises";
-import { MAX_DURATION } from "../../server";
+import fs from "node:fs/promises";
+import { MAX_DURATION_SECONDS } from "../../lib/mediaValidation";
 
 export async function inspectDuration(filePath: string): Promise<number> {
   const { stdout } = await execa(
@@ -27,7 +27,7 @@ export async function inspectDuration(filePath: string): Promise<number> {
     throw new Error("Unable to determine media duration.");
   }
 
-  if (duration > MAX_DURATION) {
+  if (duration > MAX_DURATION_SECONDS) {
     throw new Error("Media duration exceeds the allowed limit.");
   }
 

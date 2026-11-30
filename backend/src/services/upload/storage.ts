@@ -1,4 +1,4 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { supabase } from "../../lib/supabase";
 
 /**
@@ -10,15 +10,19 @@ export function createStoragePath(userId: string, extension: string): string {
   return `uploads/${userId}/${randomName}${extension}`;
 }
 
+/**
+ * Finds an existing asset with the same hash ONLY within projects owned by `userId`.
+ * Joining `projects!inner(user_id)` prevents cross-user duplicate leaking.
+ */
 export async function findDuplicateProjectAsset(
-  projectId: string,
+  userId: string,
   mediaHash: string,
 ) {
   const { data, error } = await supabase
     .from("project_assets")
-    .select("id")
+    .select("id, projects!inner(user_id)")
     .eq("media_hash", mediaHash)
-    .eq("project_id", projectId)
+    .eq("projects.user_id", userId)
     .maybeSingle();
 
   if (error) throw error;

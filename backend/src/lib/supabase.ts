@@ -1,17 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
-import dotenv from "dotenv";
+import { env } from "../config/env";
 
-dotenv.config();
-
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseServiceKey = process.env.SUPABASE_SECRETE_KEY;
-
-if (!supabaseUrl || !supabaseServiceKey) {
-  throw new Error("Missing Supabase environment variables in Fastify backend.");
-}
-
-// Service role client for server-side background workers and credit mutations
-export const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+// Service role client for server-side verification and user-scoped queries.
+// Every caller MUST filter explicitly by the verified user ID.
+export const supabase = createClient(env.supabaseUrl, env.supabaseServiceKey, {
   auth: {
     persistSession: false,
     autoRefreshToken: false,

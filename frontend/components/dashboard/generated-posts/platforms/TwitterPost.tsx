@@ -1,6 +1,6 @@
 "use client";
 
-import { GeneratedChannelPost } from "@/lib/generated_post_types";
+import type { PostPreviewProps } from "@/lib/types/preview";
 import {
   Bookmark,
   ChartNoAxesColumn,
@@ -12,14 +12,8 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
-import type { MediaFile } from "../GeneratedContent";
 
-type Props = {
-  post: GeneratedChannelPost;
-  content: string;
-  media?: MediaFile[];
-  firstComment?: string;
-};
+type Props = PostPreviewProps;
 
 export function TwitterPost({ content, media = [], firstComment }: Props) {
   const hasMedia = media.length > 0;

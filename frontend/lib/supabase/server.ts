@@ -18,9 +18,6 @@ export async function getSupabaseServerClient() {
             cookieStore.set(name, value, options),
           );
         } catch {
-          alert(
-            "Something went wrong, check you internet connection and try again.",
-          );
           // The `setAll` method was called from a Server Component.
           // This can be ignored if you have middleware refreshing
           // user sessions.

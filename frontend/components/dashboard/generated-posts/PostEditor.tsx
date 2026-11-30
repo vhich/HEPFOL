@@ -3,21 +3,24 @@
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { GeneratedChannelPost } from "@/lib/generated_post_types";
-import { PlatformMediaRule } from "@/lib/platform-media-rules";
+import type { PlatformMediaRule } from "@/lib/platform-media-rules";
+import type { PreviewMedia, PreviewPost } from "@/lib/types/preview";
 import { cn } from "@/lib/utils";
 import { AlertCircle, AlertTriangle, X } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useMemo, useState } from "react";
 import { FileUploadLabel } from "../FileUploadLabel";
-import type { MediaFile } from "./GeneratedContent";
+
+export type EditorMediaFile = PreviewMedia & {
+  file: File;
+};
 
 type Props = {
-  post: GeneratedChannelPost;
+  post: PreviewPost & { maxCharacters: number };
   value: string;
   onChange: (value: string) => void;
-  media: MediaFile[];
-  onMediaChange: (files: MediaFile[]) => void;
+  media: EditorMediaFile[];
+  onMediaChange: (files: EditorMediaFile[]) => void;
   platformRules?: PlatformMediaRule;
   firstComment?: string;
   onFirstCommentChange?: (value: string) => void;
@@ -48,7 +51,6 @@ export function PostEditor({
   const isOverLimit = characterCount > post.maxCharacters;
   const remaining = post.maxCharacters - characterCount;
 
-  // Live validation of the CURRENT platform against the shared media
   const ruleViolations = useMemo(() => {
     if (!platformRules) return [];
 
@@ -109,7 +111,7 @@ export function PostEditor({
     (fileList: FileList | null) => {
       if (!fileList) return;
 
-      const newFiles: MediaFile[] = [];
+      const newFiles: EditorMediaFile[] = [];
       const errors: string[] = [];
 
       Array.from(fileList).forEach((file) => {
@@ -149,8 +151,10 @@ export function PostEditor({
 
   return (
     <section className="flex h-full flex-col">
-      {/* <div className="flex items-center justify-between">
-        <p className={"font-medium text-muted-foreground"}>Edit {post.label}</p>
+      <div className="flex items-center justify-between border-b border-border/60 px-6 py-2.5">
+        <p className="text-xs font-medium text-muted-foreground">
+          Editing {post.label}
+        </p>
         <span
           className={cn(
             "text-xs font-medium tabular-nums",
@@ -160,27 +164,24 @@ export function PostEditor({
           {characterCount.toLocaleString()} /{" "}
           {post.maxCharacters.toLocaleString()}
         </span>
-      </div> */}
+      </div>
 
-      {/* <Separator className={"my-2"} /> */}
-
-      <div className="flex-1 space-y-5 overflow-y-auto pr-1 bg-input/50 flex flex-col justify-between">
+      <div className="flex-1 space-y-5 overflow-y-auto bg-muted/20 px-4 pt-4">
         <Textarea
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="resize-none border-0 bg-transparent text-[15px] leading-7 shadow-none focus-visible:ring-0 p-6"
+          className="min-h-44 resize-none border-0 bg-transparent p-4 text-sm leading-7 shadow-none focus-visible:ring-0"
           placeholder="Write your post..."
-          cols={200}
         />
-        <div className="space-y-10 p-6">
-          {/* Drag & Drop */}
+
+        <div className="space-y-6 p-4">
           <FileUploadLabel
             role="Upload media file to post along with your generated content"
             setIsDragging={setIsDragging}
             isDragging={isDragging}
             validateAndAddFiles={validateAndAddFiles}
-            labelFor={"upload-post-media"}
-            className={cn("w-30 h-30")}
+            labelFor="upload-post-media"
+            className="h-28 w-36"
           />
           <input
             type="file"
@@ -192,7 +193,6 @@ export function PostEditor({
             onChange={(e) => validateAndAddFiles(e.target.files)}
           />
 
-          {/* Thumbnails */}
           {media.length > 0 && (
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
               {media.map((m) => (
@@ -202,8 +202,8 @@ export function PostEditor({
                 >
                   {m.type === "image" ? (
                     <Image
-                      width={100}
-                      height={100}
+                      width={120}
+                      height={120}
                       src={m.previewUrl}
                       alt=""
                       className="h-full w-full object-cover"
@@ -217,8 +217,9 @@ export function PostEditor({
                   )}
                   <button
                     type="button"
+                    aria-label="Remove media"
                     onClick={() => removeMedia(m.id)}
-                    className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white opacity-0 transition group-hover:opacity-100"
+                    className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white opacity-100 transition xl:opacity-0 xl:group-hover:opacity-100"
                   >
                     <X className="size-3.5" />
                   </button>
@@ -227,7 +228,6 @@ export function PostEditor({
             </div>
           )}
 
-          {/* Live platform rule violations */}
           {ruleViolations.length > 0 && (
             <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
               <div className="flex items-center gap-2 text-sm font-medium text-amber-600 dark:text-amber-400">
@@ -249,7 +249,6 @@ export function PostEditor({
             </div>
           )}
 
-          {/* First Comment */}
           {showFirstComment && (
             <div className="space-y-2">
               <Label className="text-sm font-medium">First Comment</Label>
@@ -262,7 +261,6 @@ export function PostEditor({
             </div>
           )}
 
-          {/* Share to Feed */}
           {showShareToFeed && (
             <div className="flex items-center justify-between rounded-lg border p-3">
               <div className="space-y-0.5">
@@ -279,7 +277,7 @@ export function PostEditor({
           )}
 
           {isOverLimit && (
-            <p className="mt-3 text-xs text-destructive">
+            <p className="text-xs text-destructive">
               {Math.abs(remaining)} characters over the limit for this platform.
             </p>
           )}

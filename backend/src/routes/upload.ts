@@ -1,125 +1,116 @@
-import crypto from "crypto";
-import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import fs from "fs/promises";
-import os from "os";
-import path from "path";
-import { pipeline } from "stream/promises";
-import { verifiedUser } from "../lib/authorization";
+import "@fastify/multipart";
+import crypto from "node:crypto";
+import { createWriteStream } from "node:fs";
+import path from "node:path";
+import { pipeline } from "node:stream/promises";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { requireAuth } from "../lib/authorization";
+import {
+  hasValidMagicSignature,
+  IMAGE_EXTENSIONS,
+  isAllowedExtensionAndMime,
+  jobIdSchema,
+  MAX_FILES_PER_REQUEST,
+  normalizeExtension,
+  safeDisplayName,
+} from "../lib/mediaValidation";
 import {
   createUploadJob,
   getUploadJob,
   processUploadJob,
 } from "../services/upload-background.service";
+import {
+  createUserTempDir,
+  readMagicHeader,
+  removeDirectory,
+} from "../services/upload/file-utils";
 
-const ALLOWED_TYPES = new Map<string, string>([
-  [".mp3", "audio/mpeg"],
-  [".wav", "audio/wav"],
-  [".m4a", "audio/mp4"],
-  [".m4a", "audio/x-m4a"],
-  [".aac", "audio/aac"],
-  [".ogg", "audio/ogg"],
-
-  [".mp4", "video/mp4"],
-  [".mov", "video/quicktime"],
-  [".avi", "video/x-msvideo"],
-  [".webm", "video/webm"],
-
-  [".jpg", "image/jpeg"],
-  [".jpeg", "image/jpeg"],
-  [".png", "image/png"],
-  [".webp", "image/webp"],
-
-  [".pdf", "application/pdf"],
-]);
-export const FILE_UPLOAD_LIMIT = 10;
-
-function getSafeExtension(filename: string): string | null {
-  const ext = path.extname(filename).toLowerCase();
-  return ALLOWED_TYPES.has(ext) ? ext : null;
-}
-
-function safeDisplayName(filename: string): string {
-  const normalized = path
-    .basename(filename)
-    .normalize("NFKC")
-    .replace(/[\u0000-\u001F\u007F]/g, "");
-
-  return normalized.slice(0, 255) || "uploaded-file";
-}
-
-function isAllowedMime(ext: string, mimetype: string): boolean {
-  return ALLOWED_TYPES.get(ext) === mimetype.toLowerCase();
-}
+export const FILE_UPLOAD_LIMIT = MAX_FILES_PER_REQUEST;
 
 export async function uploadRoutes(server: FastifyInstance) {
   server.post(
     "/upload",
+    { preHandler: requireAuth },
     async (request: FastifyRequest, reply: FastifyReply) => {
-      const tempUploadPaths: string[] = [];
+      const user = request.user;
+      if (!user?.id) {
+        return reply.code(401).send({
+          success: false,
+          error: "Unauthorized.",
+        });
+      }
+
+      const createdTempDirs: string[] = [];
 
       try {
-        const user = await verifiedUser(request, reply);
-
-        if (!user?.id) {
-          return reply.code(401).send({
-            success: false,
-            error: "Unauthorized.",
-          });
-        }
-
-        // IMPORTANT:
-        // request.files() allows us to receive multiple files.
-        const files = [];
+        const files: Array<{
+          tempUploadPath: string;
+          tempDir: string;
+          originalFilename: string;
+          extension: string;
+          mimetype: string;
+        }> = [];
 
         for await (const data of request.files()) {
-          const ext = getSafeExtension(data.filename);
-          const mimetype = data.mimetype.toLowerCase();
-
-          if (!ext || !isAllowedMime(ext, mimetype)) {
+          if (files.length >= FILE_UPLOAD_LIMIT) {
             data.file.resume();
-
-            // Clean up anything already written.
-            await Promise.all(
-              tempUploadPaths.map((file) =>
-                fs.rm(file, { force: true }).catch(() => {}),
-              ),
-            );
-
+            await Promise.all(createdTempDirs.map(removeDirectory));
             return reply.code(400).send({
               success: false,
-              error: `Unsupported file type: ${data.filename}`,
+              error: `Cannot upload more than ${FILE_UPLOAD_LIMIT} files per request.`,
             });
           }
 
-          const tempId = crypto.randomBytes(16).toString("hex");
+          const rawFilename = data.filename || "";
+          const mimetype = (data.mimetype || "").toLowerCase().trim();
+          const ext = normalizeExtension(rawFilename);
 
-          const tempUploadPath = path.join(
-            os.tmpdir(),
-            `media-upload-${tempId}${ext}`,
-          );
+          if (!isAllowedExtensionAndMime(rawFilename, mimetype)) {
+            data.file.resume();
+            await Promise.all(createdTempDirs.map(removeDirectory));
+            return reply.code(400).send({
+              success: false,
+              error: `Unsupported file type: ${safeDisplayName(rawFilename)}`,
+            });
+          }
+
+          // Isolate each uploaded file in a user-scoped temporary directory.
+          const tempDir = await createUserTempDir(user.id, "upload");
+          createdTempDirs.push(tempDir);
+
+          const tempId = crypto.randomBytes(16).toString("hex");
+          const tempUploadPath = path.join(tempDir, `media-${tempId}${ext}`);
 
           await pipeline(
             data.file,
-            (await import("fs")).createWriteStream(tempUploadPath, {
+            createWriteStream(tempUploadPath, {
               flags: "wx",
               mode: 0o600,
             }),
           );
 
-          tempUploadPaths.push(tempUploadPath);
-
           if (data.file.truncated) {
-            await fs.rm(tempUploadPath, { force: true });
-
+            await Promise.all(createdTempDirs.map(removeDirectory));
             return reply.code(413).send({
               success: false,
-              error: `File is too large: ${data.filename}`,
+              error: `File is too large: ${safeDisplayName(rawFilename)}`,
+            });
+          }
+
+          // Verify magic bytes on disk to prevent spoofed file extensions.
+          const headerBytes = await readMagicHeader(tempUploadPath, 16);
+          if (!hasValidMagicSignature(headerBytes, rawFilename, mimetype)) {
+            await Promise.all(createdTempDirs.map(removeDirectory));
+            return reply.code(400).send({
+              success: false,
+              error: `File content does not match its declared type: ${safeDisplayName(rawFilename)}`,
             });
           }
 
           files.push({
             tempUploadPath,
-            originalFilename: safeDisplayName(data.filename),
+            tempDir,
+            originalFilename: safeDisplayName(rawFilename),
             extension: ext,
             mimetype,
           });
@@ -134,39 +125,25 @@ export async function uploadRoutes(server: FastifyInstance) {
 
         /*
          * MULTI-UPLOAD RULE
-         *
-         * 1 file  -> anything allowed
-         *
-         * 2+ files -> EVERY file must be an image
+         * 1 file  -> any allowed media/document type
+         * 2+ files -> every file must be an image (up to FILE_UPLOAD_LIMIT)
          */
         if (files.length > 1) {
           const allImages = files.every((file) =>
-            [".jpg", ".jpeg", ".png", ".webp"].includes(file.extension),
+            IMAGE_EXTENSIONS.has(file.extension),
           );
 
           if (!allImages) {
+            await Promise.all(createdTempDirs.map(removeDirectory));
             return reply.code(400).send({
               success: false,
               error: "Upload non-image files individually.",
             });
-          } else if (files.length > 10) {
-            return reply.code(400).send({
-              success: false,
-              message: `Cannot upload more than ${FILE_UPLOAD_LIMIT} images`,
-            });
           }
         }
 
-        /*
-         * IMPORTANT:
-         * Every file gets its OWN job.
-         *
-         * Do NOT create one job and overwrite its input for every file.
-         */
+        // Hand off ownership of temp directories to individual background jobs.
         const jobs = [];
-        function projectId(): string {
-          return crypto.randomBytes(16).toString("hex");
-        }
         for (const file of files) {
           const jobId = createUploadJob({
             userId: user.id,
@@ -181,12 +158,10 @@ export async function uploadRoutes(server: FastifyInstance) {
             filename: file.originalFilename,
           });
 
-          // The background service owns cleanup after processing.
           void processUploadJob(jobId).catch(() => {});
         }
 
-        // The background jobs now own these temporary files.
-        tempUploadPaths.length = 0;
+        createdTempDirs.length = 0;
 
         return reply.code(202).send({
           success: true,
@@ -195,15 +170,11 @@ export async function uploadRoutes(server: FastifyInstance) {
           status: "uploaded",
         });
       } catch (error) {
-        console.error("Upload failed:", error);
+        console.error("Upload failed:", {
+          message: error instanceof Error ? error.message : "Unknown error",
+        });
 
-        // Only files that haven't been handed over to a job
-        // should be cleaned up here.
-        await Promise.all(
-          tempUploadPaths.map((file) =>
-            fs.rm(file, { force: true }).catch(() => {}),
-          ),
-        );
+        await Promise.all(createdTempDirs.map(removeDirectory));
 
         return reply.code(500).send({
           success: false,
@@ -215,9 +186,9 @@ export async function uploadRoutes(server: FastifyInstance) {
 
   server.get(
     "/upload-status/:jobId",
+    { preHandler: requireAuth },
     async (request: FastifyRequest, reply: FastifyReply) => {
-      const user = await verifiedUser(request, reply);
-
+      const user = request.user;
       if (!user?.id) {
         return reply.code(401).send({
           success: false,
@@ -226,15 +197,16 @@ export async function uploadRoutes(server: FastifyInstance) {
       }
 
       const { jobId } = request.params as { jobId: string };
+      const parsedJobId = jobIdSchema.safeParse(jobId);
 
-      if (!/^[a-f0-9]{32}$/.test(jobId)) {
+      if (!parsedJobId.success) {
         return reply.code(400).send({
           success: false,
           error: "Invalid job ID.",
         });
       }
 
-      const job = getUploadJob(jobId);
+      const job = getUploadJob(parsedJobId.data);
 
       // Do not reveal whether another user's job exists.
       if (!job || job.userId !== user.id) {

@@ -1,24 +1,12 @@
 // platforms/InstagramPost.tsx
 "use client";
 
-import { GeneratedChannelPost } from "@/lib/generated_post_types";
+import type { PostPreviewProps } from "@/lib/types/preview";
 import { Bookmark, Heart, MessageCircle, Send } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 
-type MediaFile = {
-  id: string;
-  previewUrl: string;
-  type: "image" | "video";
-};
-
-type Props = {
-  post: GeneratedChannelPost;
-  content: string;
-  media?: MediaFile[];
-  firstComment?: string;
-  shareToFeed?: boolean;
-};
+type Props = PostPreviewProps;
 
 export function InstagramPost({
   post,
@@ -34,8 +22,8 @@ export function InstagramPost({
   if (format === "reel" || format === "story") {
     const first = media[0];
     return (
-      <div className="mx-auto w-full max-w-[280px]">
-        <div className="relative aspect-[9/16] overflow-hidden rounded-2xl bg-black shadow-xl">
+      <div className="mx-auto w-full max-w-70">
+        <div className="relative xl:aspect-9/16 md:aspect-10/20 aspect-10/20 overflow-hidden rounded-2xl bg-black shadow-xl">
           {hasMedia ? (
             first.type === "video" ? (
               <video

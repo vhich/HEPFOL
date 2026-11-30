@@ -22,12 +22,15 @@
     "@fastify/cors": "^11.3.1",
     "@fastify/multipart": "^10.1.4",
     "@supabase/supabase-js": "^2.118.0",
+    "bullmq": "^6.7.10",
     "dotenv": "^18.0.8",
     "execa": "^10.2.0",
     "fastify": "^5.12.7",
+    "ioredis": "^6.1.0",
+    "openai": "^7.65.0",
     "pdf-lib": "^1.17.1",
-    "resend": "^6.34.1",
-    "yt-dlp-exec": "^1.0.2"
+    "pdf-parse": "^2.4.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

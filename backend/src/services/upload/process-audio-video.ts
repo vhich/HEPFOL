@@ -24,52 +24,7 @@ export async function processAudioVideo(
 
     await extractAudio(input.tempUploadPath, outputAudioPath, durationSeconds);
 
-    // updateUploadJob(jobId, {
-    //   status: "hashing",
-    //   progressMessage: "Generating media hash.",
-    // });
-
-    // const mediaHash = await sha256File(outputAudioPath);
-    // const existingProject = await findDuplicateProjectAsset(
-    //   input.userId,
-    //   mediaHash,
-    // );
-
-    // if (existingProject) {
-    //   updateUploadJob(jobId, {
-    //     status: "completed",
-    //     progressMessage: "Duplicate media detected.",
-    //     result: {
-    //       projectAssetId: existingProject.id,
-    //       duplicate: true,
-    //       durationSeconds,
-    //       title: input.originalFilename,
-    //     },
-    //   });
-    //   return;
-    // }
-
-    // const audioBuffer = await fs.readFile(outputAudioPath);
-    // const storagePath = createStoragePath(input.userId, ".mp3");
-
-    // await uploadToStorage(storagePath, audioBuffer, "audio/mpeg");
-
     try {
-      // await createProject({ status: "uploaded", userId: input.userId });
-      // const { data: project, error: projectError } = await supabase
-      //   .from("projects")
-      //   .select("id")
-      //   .eq("user_id", input.userId)
-      //   .single();
-
-      // if (projectError) throw projectError;
-
-      // const projectAssetId = await createProjectAsset({
-      //   projectId: project.id,
-      //   mediaHash,
-      //   storagePath,
-      // });
-
       updateUploadJob(jobId, {
         status: "completed",
         progressMessage: "Upload complete.",
@@ -81,8 +36,6 @@ export async function processAudioVideo(
         },
       });
     } catch (error) {
-      // Roll back the storage object if the DB transaction cannot be completed.
-      // await removeFromStorage(storagePath).catch(() => {});
       throw error;
     }
   } finally {

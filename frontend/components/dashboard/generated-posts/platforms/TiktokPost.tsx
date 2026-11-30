@@ -1,16 +1,10 @@
 "use client";
 
-import { GeneratedChannelPost } from "@/lib/generated_post_types";
+import type { PostPreviewProps } from "@/lib/types/preview";
 import { Bookmark, Heart, MessageCircle, Share2 } from "lucide-react";
 import Image from "next/image";
-import type { MediaFile } from "../GeneratedContent";
 
-type Props = {
-  post: GeneratedChannelPost;
-  content: string;
-  media?: MediaFile[];
-  firstComment?: string;
-};
+type Props = PostPreviewProps;
 
 export function TikTokPost({ post, content, media = [] }: Props) {
   const hasMedia = media.length > 0;

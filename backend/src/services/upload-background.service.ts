@@ -1,4 +1,6 @@
-import { removeLocalFiles } from "./upload/file-utils";
+import path from "node:path";
+import { IMAGE_EXTENSIONS, PDF_EXTENSIONS } from "../lib/mediaValidation";
+import { removeDirectory, removeLocalFiles } from "./upload/file-utils";
 import {
   getProcessingInput,
   markJobActive,
@@ -13,16 +15,12 @@ import { processPdf } from "./upload/process-pdf";
 const JOB_EXPIRATION_MS = 30 * 60 * 1000;
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 
-const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
-
-const PDF_EXTENSIONS = new Set([".pdf"]);
-
 export { createUploadJob, getUploadJob } from "./upload/job-store";
 export type { UploadInput, UploadJob, UploadJobStatus } from "./upload/types";
 
 /**
- * This is intentionally an orchestration function only. Each responsibility
- * lives in its own module, making the worker easier to test and maintain.
+ * Orchestrates background processing for an uploaded file and guarantees
+ * local temporary file/directory cleanup regardless of success or failure.
  */
 export async function processUploadJob(jobId: string): Promise<void> {
   const input = getProcessingInput(jobId);
@@ -37,9 +35,11 @@ export async function processUploadJob(jobId: string): Promise<void> {
       await processAudioVideo(input, jobId);
     }
   } catch (error) {
-    // Never send raw FFmpeg/Supabase/internal errors to the client. They can
-    // contain implementation details and are not useful to the uploader.
-    console.error("Upload background job failed:", error);
+    // Never send raw FFmpeg/Supabase/internal errors to the client.
+    console.error("Upload background job failed:", {
+      jobId,
+      message: error instanceof Error ? error.message : "Unknown error",
+    });
 
     updateUploadJob(jobId, {
       status: "failed",
@@ -48,6 +48,10 @@ export async function processUploadJob(jobId: string): Promise<void> {
     });
   } finally {
     await removeLocalFiles(input.tempUploadPath);
+    const parentDir = path.dirname(input.tempUploadPath);
+    if (parentDir.includes("hepfol-uploads")) {
+      await removeDirectory(parentDir);
+    }
     removeJobRuntimeState(jobId);
   }
 }
@@ -57,10 +61,10 @@ export async function processUploadJob(jobId: string): Promise<void> {
  * stale in-memory metadata; it never touches an active job's media file.
  */
 export function startUploadJobCleanup(
-  pruneExpiredJobs: (expirationMs: number) => void,
+  pruneFn: (expirationMs: number) => void,
 ): NodeJS.Timeout {
   const timer = setInterval(
-    () => pruneExpiredJobs(JOB_EXPIRATION_MS),
+    () => pruneFn(JOB_EXPIRATION_MS),
     CLEANUP_INTERVAL_MS,
   );
 
@@ -68,5 +72,8 @@ export function startUploadJobCleanup(
   return timer;
 }
 
-// Keep periodic pruning outside the request path.
-startUploadJobCleanup(pruneExpiredJobs);
+const cleanupTimer = startUploadJobCleanup(pruneExpiredJobs);
+
+export function stopUploadJobCleanup(): void {
+  clearInterval(cleanupTimer);
+}

@@ -1,5 +1,5 @@
 import { ImagePlus } from "lucide-react";
-import { Dispatch, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 
 export function FileUploadLabel({
   role,
@@ -31,14 +31,18 @@ export function FileUploadLabel({
       htmlFor={labelFor}
       role={role}
       aria-roledescription={role}
-      className={`flex flex-col items-center justify-center rounded-md border-2 border-dashed border-neutral-500 hover:border-neutral-400 hover:bg-[#323232] transition-colors cursor-pointer select-none text-center ${className} ${isDragging ? "border-primary bg-primary/5" : "border-muted-foreground/25 hover:border-muted-foreground/50"}`}
+      className={`flex cursor-pointer select-none flex-col items-center justify-center rounded-xl border-2 border-dashed p-3 text-center transition-colors ${className ?? ""} ${
+        isDragging
+          ? "border-primary bg-primary/10"
+          : "border-border hover:border-primary/50 hover:bg-muted/50"
+      }`}
     >
-      <ImagePlus className="text-neutral-400 mb-3 stroke-[1.75]" />
+      <ImagePlus className="mb-2 size-5 text-muted-foreground" />
 
-      <span className="text-sm font-normal text-neutral-400 leading-snug">
+      <span className="text-xs leading-snug text-muted-foreground">
         Drag &amp; drop or{" "}
-        <span className="block text-purple-400 font-medium hover:underline">
-          select a file
+        <span className="block font-medium text-primary hover:underline">
+          attach media
         </span>
       </span>
     </label>

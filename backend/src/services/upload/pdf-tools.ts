@@ -1,10 +1,9 @@
-// process-pdf.ts
-
-import fs from "fs/promises";
+import fs from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
 
 const MAX_PDF_PAGES = 10;
 
+/** Validates that a PDF is readable, unencrypted, and within the page limit. */
 export async function getPdfPageCount(filePath: string): Promise<number> {
   const buffer = await fs.readFile(filePath);
 

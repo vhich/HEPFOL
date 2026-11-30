@@ -1,7 +1,6 @@
 "use client";
 
-import { GeneratedChannelPost } from "@/lib/generated_post_types";
-import type { MediaFile } from "./GeneratedContent";
+import type { PostPreviewProps } from "@/lib/types/preview";
 import { FacebookPost } from "./platforms/FacebookPost";
 import { InstagramPost } from "./platforms/InstagramPost";
 import { LinkedInPost } from "./platforms/LinkedInPost";
@@ -9,22 +8,14 @@ import { ThreadsPost } from "./platforms/ThreadPost";
 import { TikTokPost } from "./platforms/TiktokPost";
 import { TwitterPost } from "./platforms/TwitterPost";
 
-type Props = {
-  post: GeneratedChannelPost;
-  content: string;
-  media?: MediaFile[];
-  firstComment?: string;
-  shareToFeed?: boolean;
-};
-
 export function PostPreview({
   post,
   content,
   media = [],
   firstComment = "",
   shareToFeed = true,
-}: Props) {
-  const common = {
+}: PostPreviewProps) {
+  const common: PostPreviewProps = {
     post,
     content,
     media,
@@ -32,7 +23,7 @@ export function PostPreview({
     shareToFeed,
   };
 
-  switch (post.platform) {
+  switch (post.channel) {
     case "instagram":
       return <InstagramPost {...common} />;
     case "facebook":

@@ -45,13 +45,11 @@ export async function updateSession(request: NextRequest) {
   const user = data?.claims;
 
   const isAuthPage = request.nextUrl.pathname.startsWith("/auth");
-  const isDashboardPage =
-    request.nextUrl.pathname.startsWith("/dashboard/home");
-  const isPublicPage = request.nextUrl.pathname === "/"; // Add your public routes here
+  const isDashboardPage = request.nextUrl.pathname.startsWith("/dashboard");
 
   // If user is NOT logged in and trying to access a protected route (like dashboard)
   if (!user && isDashboardPage) {
-    return NextResponse.redirect(new URL("/", request.url));
+    return NextResponse.redirect(new URL("/auth/signin", request.url));
   }
 
   // If user IS logged in and trying to access an auth page (like login/signup)

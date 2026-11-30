@@ -1,5 +1,5 @@
-// process-pdf.ts
-
+import fsp from "node:fs/promises";
+import { PDFParse } from "pdf-parse";
 import { updateUploadJob } from "./job-store";
 import { getPdfPageCount } from "./pdf-tools";
 import type { UploadInput } from "./types";
@@ -37,40 +37,24 @@ export async function processPdf(
   //   return;
   // }
 
-  // const pdfBuffer = await fs.readFile(input.tempUploadPath);
-
-  // const storagePath = createStoragePath(input.userId, input.extension);
-
-  // await uploadToStorage(storagePath, pdfBuffer, input.mimetype);
-
+  const buffer = await fsp.readFile(input.tempUploadPath);
+  const parser = new PDFParse({ data: buffer });
   try {
-    // await createProject({ status: "uploaded", userId: input.userId });
-    // const { data: project, error: projectError } = await supabase
-    //   .from("projects")
-    //   .select("id")
-    //   .eq("user_id", input.userId)
-    //   .single();
-
-    // if (projectError) throw projectError;
-
-    // const projectAssetId = await createProjectAsset({
-    //   projectId: project.id,
-    //   mediaHash,
-    //   storagePath,
-    // });
-
+    await parser.getText();
+  } finally {
+    await parser.destroy().catch(() => {});
+  }
+  try {
     updateUploadJob(jobId, {
       status: "completed",
       progressMessage: "PDF uploaded successfully.",
       result: {
-        // projectAssetId,
         duplicate: false,
         durationSeconds: 0,
         title: input.originalFilename,
       },
     });
   } catch (error) {
-    // await removeFromStorage(storagePath).catch(() => {});
     throw error;
   }
 }

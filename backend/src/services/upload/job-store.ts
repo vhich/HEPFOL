@@ -1,4 +1,4 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import type { UploadInput, UploadJob } from "./types";
 
 // In-memory state is intentionally small and private. A durable queue should
@@ -65,6 +65,8 @@ export function pruneExpiredJobs(expirationMs: number): void {
   const now = Date.now();
 
   for (const [jobId, job] of uploadJobs) {
+    // Never evict metadata for jobs that are still actively processing.
+    if (activeJobs.has(jobId)) continue;
     if (now - job.createdAt <= expirationMs) continue;
 
     uploadJobs.delete(jobId);

@@ -1,18 +1,12 @@
 "use client";
 
-import { GeneratedChannelPost } from "@/lib/generated_post_types";
+import type { PostPreviewProps } from "@/lib/types/preview";
+import { cn } from "cn";
 import { MessageCircle, MoreHorizontal, Share2, ThumbsUp } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
-import type { MediaFile } from "../GeneratedContent";
 
-type Props = {
-  post: GeneratedChannelPost;
-  content: string;
-  media?: MediaFile[];
-  firstComment?: string;
-  shareToFeed?: boolean;
-};
+type Props = PostPreviewProps;
 
 export function FacebookPost({
   post,
@@ -23,13 +17,12 @@ export function FacebookPost({
   const format = post.format ?? "post";
   const hasMedia = media.length > 0;
   const [activeIndex, setActiveIndex] = useState(0);
-
   // STORY
   if (format === "story") {
     const first = media[0];
     return (
-      <div className="mx-auto w-full max-w-[280px]">
-        <div className="relative aspect-[9/16] overflow-hidden rounded-2xl bg-gradient-to-b from-blue-600 to-blue-900 shadow-xl">
+      <div className="mx-auto w-full max-w-70">
+        <div className="relative xl:aspect-9/16 md:aspect-10/20 aspect-10/20 overflow-hidden rounded-2xl bg-linear-to-b from-blue-600 to-blue-900 shadow-xl">
           {hasMedia ? (
             first.type === "video" ? (
               <video
@@ -71,8 +64,8 @@ export function FacebookPost({
   if (format === "reel") {
     const first = media[0];
     return (
-      <div className="mx-auto w-full max-w-[280px]">
-        <div className="relative aspect-[9/16] overflow-hidden rounded-2xl bg-black shadow-xl">
+      <div className="mx-auto w-full max-w-70">
+        <div className="relative xl:aspect-9/16 md:aspect-10/20 aspect-10/20 overflow-hidden rounded-2xl bg-black shadow-xl">
           {hasMedia ? (
             first.type === "video" ? (
               <video
@@ -113,7 +106,7 @@ export function FacebookPost({
 
   // FEED POST
   return (
-    <div className="mx-auto w-full max-w-[420px] overflow-hidden rounded-xl border bg-card shadow-sm">
+    <div className="mx-auto w-full max-w-105 overflow-hidden rounded-xl border bg-card shadow-sm">
       <div className="flex items-center gap-3 p-3">
         <div className="size-10 rounded-full bg-muted" />
         <div className="flex-1">
@@ -123,7 +116,9 @@ export function FacebookPost({
         <MoreHorizontal className="size-5 text-muted-foreground" />
       </div>
 
-      <div className="whitespace-pre-wrap px-3 pb-3 text-[15px] leading-5">
+      <div
+        className={cn("whitespace-pre-wrap px-3 pb-3 text-[15px] leading-5")}
+      >
         {content}
       </div>
 
