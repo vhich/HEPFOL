@@ -51,7 +51,7 @@ const AuthPage = ({
           <FieldDescription className="text-sm text-center">
             {signUpPath
               ? "Sign up on hepfol and get started with your free 3 credits"
-              : "Sign in to repurpose, schedule and post amazing content"}
+              : "Sign in to repurpose content and manage your saved drafts"}
           </FieldDescription>
         </header>
 

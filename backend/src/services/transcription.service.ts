@@ -3,7 +3,12 @@ import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { execa } from "execa";
+import type { PlanTier } from "../config/plans";
 import { openai } from "../lib/openai";
+import {
+  modelRouterService,
+  type TranscriptionModel,
+} from "./model-router.service";
 
 /** OpenAI Whisper API enforces a strict 25 MiB file upload limit; stay slightly below it. */
 const WHISPER_MAX_BYTES = 24 * 1024 * 1024;
@@ -32,13 +37,14 @@ export type TranscriptionResult = {
   language: string;
   durationSeconds: number;
   segments: TranscriptSegment[];
-  model: "whisper-1";
+  model: TranscriptionModel;
 };
 
 export type TranscribeMediaInput = {
   inputPath: string;
   workDir: string;
   language?: string;
+  tier?: PlanTier;
 };
 
 /**
@@ -107,12 +113,15 @@ export async function prepareAudioForWhisper(
 }
 
 /** Normalizes raw Whisper verbose output into clean, structured transcript data. */
-export function formatWhisperResponse(raw: {
-  text?: string;
-  language?: string;
-  duration?: number;
-  segments?: Array<{ id?: number; start?: number; end?: number; text?: string }>;
-}): TranscriptionResult {
+export function formatWhisperResponse(
+  raw: {
+    text?: string;
+    language?: string;
+    duration?: number;
+    segments?: Array<{ id?: number; start?: number; end?: number; text?: string }>;
+  },
+  model: TranscriptionModel = "whisper-1",
+): TranscriptionResult {
   const cleanedText = (raw.text ?? "").replace(/\s+/g, " ").trim();
   if (!cleanedText) {
     throw new Error("No speech could be transcribed from the provided media.");
@@ -132,26 +141,27 @@ export function formatWhisperResponse(raw: {
     language: raw.language || "unknown",
     durationSeconds: Number((raw.duration ?? 0).toFixed(2)),
     segments,
-    model: "whisper-1",
+    model,
   };
 }
 
-/** Sends a prepared audio file to OpenAI Whisper (`whisper-1`). */
+/** Sends a prepared audio file to OpenAI Whisper. */
 export async function transcribeAudioFile(
   audioPath: string,
   language?: string,
+  model: TranscriptionModel = "whisper-1",
 ): Promise<TranscriptionResult> {
   const fileStream = createReadStream(audioPath);
 
   try {
     const response = await openai.audio.transcriptions.create({
       file: fileStream,
-      model: "whisper-1",
+      model,
       response_format: "verbose_json",
       ...(language ? { language } : {}),
     });
 
-    return formatWhisperResponse(response);
+    return formatWhisperResponse(response, model);
   } finally {
     fileStream.destroy();
   }
@@ -165,11 +175,14 @@ export async function transcribeMedia(
   input: TranscribeMediaInput,
 ): Promise<TranscriptionResult> {
   let createdTempFile: string | null = null;
+  const model = modelRouterService.resolveTranscriptionModel(
+    input.tier ?? "free_trial",
+  );
 
   try {
     const prepared = await prepareAudioForWhisper(input.inputPath, input.workDir);
     createdTempFile = prepared.createdTempFile;
-    return await transcribeAudioFile(prepared.audioPath, input.language);
+    return await transcribeAudioFile(prepared.audioPath, input.language, model);
   } finally {
     if (createdTempFile) {
       await fs.rm(createdTempFile, { force: true }).catch(() => {});

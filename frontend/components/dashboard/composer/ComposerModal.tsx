@@ -12,10 +12,7 @@ import { useWorkspaceStore } from "@/stores/workspace-store";
 import { scrollBarThin } from "@/utils/general_styles";
 import { Eye, EyeOff, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import {
-  PostActionBar,
-  type ScheduleMode,
-} from "../generated-posts/PostActionBar";
+import { PostActionBar } from "../generated-posts/PostActionBar";
 import { ConnectChannelsPanel } from "./ConnectChannelsPanel";
 import { CreatePostFlow } from "./CreatePostFlow";
 import { GeneratePostFlow } from "./GeneratePostFlow";
@@ -41,8 +38,6 @@ export function ComposerModal() {
   const savePosts = useWorkspaceStore((state) => state.savePosts);
 
   const [createAnother, setCreateAnother] = useState(false);
-  const [scheduleMode, setScheduleMode] =
-    useState<ScheduleMode>("next-available");
 
   const handleClose = useCallback(() => {
     resetUpload();
@@ -69,18 +64,8 @@ export function ComposerModal() {
 
   if (!isOpen || !workFlow) return null;
 
-  const handlePersistDrafts = (
-    status: "draft" | "scheduled" | "published",
-    mode?: ScheduleMode,
-  ) => {
+  const handlePersistDrafts = () => {
     if (drafts.length === 0) return;
-
-    const scheduledFor =
-      status === "scheduled"
-        ? mode === "next-available"
-          ? new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
-          : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-        : undefined;
 
     savePosts(
       drafts.map((draft) => ({
@@ -88,23 +73,14 @@ export function ComposerModal() {
         label: draft.label,
         content: draft.content,
         hook: draft.hook,
-        status,
-        scheduledFor,
+        status: "draft",
       })),
     );
 
     toast.add({
       type: "success",
-      title:
-        status === "draft"
-          ? `Saved ${drafts.length} draft${drafts.length > 1 ? "s" : ""}`
-          : status === "published"
-            ? `Queued ${drafts.length} post${drafts.length > 1 ? "s" : ""} for immediate publish`
-            : `Scheduled ${drafts.length} post${drafts.length > 1 ? "s" : ""}`,
-      description:
-        status === "draft"
-          ? "View them anytime in Contents."
-          : "View them in Schedules.",
+      title: `Saved ${drafts.length} draft${drafts.length > 1 ? "s" : ""}`,
+      description: "Drafts are saved in this browser under Contents.",
     });
 
     resetUpload();
@@ -189,15 +165,7 @@ export function ComposerModal() {
           <PostActionBar
             createAnother={createAnother}
             onCreateAnotherChange={setCreateAnother}
-            onSaveDrafts={() => handlePersistDrafts("draft")}
-            scheduleMode={scheduleMode}
-            onScheduleModeChange={setScheduleMode}
-            onSchedulePosts={(mode) =>
-              handlePersistDrafts(
-                mode === "publish-now" ? "published" : "scheduled",
-                mode,
-              )
-            }
+            onSaveDrafts={handlePersistDrafts}
           />
         )}
       </div>

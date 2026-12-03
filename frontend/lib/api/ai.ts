@@ -7,7 +7,6 @@ import type {
   AiQueueType,
   GenerationPayload,
   GenerationResult,
-  TranscribeAssetPayload,
   TranscriptionResult,
 } from "./types";
 
@@ -19,21 +18,6 @@ export const AI_TERMINAL_STATES: readonly AiJobState[] = [
 
 export function isTerminalAiState(state: AiJobState): boolean {
   return AI_TERMINAL_STATES.includes(state);
-}
-
-/**
- * Enqueues a Whisper transcription job for an already-uploaded project asset.
- *
- * Raw file uploads go through `transcribeFile`; the backend differentiates the
- * two shapes on the same endpoint by `Content-Type`.
- */
-export async function transcribeAsset(
-  payload: TranscribeAssetPayload,
-): Promise<AiEnqueueResponse> {
-  return apiRequest<AiEnqueueResponse>("/ai/transcribe", {
-    method: "POST",
-    body: toJsonBody(payload),
-  });
 }
 
 /** Enqueues a Whisper transcription job from a direct audio/video upload. */
@@ -63,10 +47,14 @@ export async function transcribeFile(
  */
 export async function generatePosts(
   payload: GenerationPayload,
+  idempotencyKey?: string,
 ): Promise<AiEnqueueResponse> {
   return apiRequest<AiEnqueueResponse>("/ai/generate", {
     method: "POST",
-    body: toJsonBody(payload),
+    body: toJsonBody({
+      ...payload,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+    }),
   });
 }
 
@@ -157,18 +145,10 @@ export async function pollAiJob<R>(
 export async function generateAndWait(
   payload: GenerationPayload,
   options: PollOptions = {},
+  idempotencyKey?: string,
 ) {
-  const { jobId } = await generatePosts(payload);
+  const { jobId } = await generatePosts(payload, idempotencyKey);
   return pollAiJob<GenerationResult>("generation", jobId, options);
-}
-
-/** Convenience wrapper: enqueue an asset transcription job and await it. */
-export async function transcribeAndWait(
-  payload: TranscribeAssetPayload,
-  options: PollOptions = {},
-) {
-  const { jobId } = await transcribeAsset(payload);
-  return pollAiJob<TranscriptionResult>("transcription", jobId, options);
 }
 
 /** Convenience wrapper: upload an audio/video file directly to `/ai/transcribe` and await it. */

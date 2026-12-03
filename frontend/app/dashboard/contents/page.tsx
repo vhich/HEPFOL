@@ -24,7 +24,7 @@ export default function ContentsPage() {
         <div>
           <h1 className="font-heading text-2xl font-semibold">Contents</h1>
           <p className="text-sm text-muted-foreground">
-            Review, copy, and manage your generated drafts and posts.
+            Review and copy your drafts. They’re saved in this browser only.
           </p>
         </div>
 
@@ -43,7 +43,7 @@ export default function ContentsPage() {
           <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
             <SquareText className="size-6" />
           </div>
-          <h2 className="font-heading text-lg font-medium">No saved posts yet</h2>
+          <h2 className="font-heading text-lg font-medium">No drafts yet</h2>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
             Upload audio or video to generate platform-native drafts, or write a
             post from scratch.

@@ -6,10 +6,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { MIN_TRANSCRIPT_CHARS } from "@/lib/media-rules";
 import { useComposerStore } from "@/stores/composer-store";
 import { useGenerationStore } from "@/stores/generation-store";
+import { useEntitlementStore } from "@/stores/entitlement-store";
 import { AlertCircle, LoaderCircle, PenLine, Sparkles } from "lucide-react";
 import { GeneratedContent } from "../generated-posts/GeneratedContent";
 import { ChannelSelector } from "./ChannelSelector";
 import { CustomizeOptions } from "./CustomizeOptions";
+import { CreditGateNotice } from "../entitlements/CreditGateNotice";
 
 export function CreatePostFlow() {
   const sourceText = useComposerStore((state) => state.sourceText);
@@ -30,6 +32,9 @@ export function CreatePostFlow() {
   const initManualDrafts = useGenerationStore(
     (state) => state.initManualDrafts,
   );
+  const entitlements = useEntitlementStore((state) => state.entitlements);
+  const entitlementStatus = useEntitlementStore((state) => state.status);
+  const canUseCustomPrompts = entitlements?.features.canUseCustomPrompts ?? false;
 
   if (isGenerated) {
     return <GeneratedContent />;
@@ -39,7 +44,15 @@ export function CreatePostFlow() {
   const canGenerateAi =
     sourceText.trim().length >= MIN_TRANSCRIPT_CHARS &&
     channels.length > 0 &&
-    !isBusy;
+    !isBusy &&
+    entitlementStatus === "ready" &&
+    Boolean(entitlements?.features.canGeneratePosts) &&
+    (entitlements?.totalAvailableCredits ?? 0) > 0 &&
+    !(
+      entitlements &&
+      entitlements.tier !== "free_trial" &&
+      ["past_due", "canceled", "expired"].includes(entitlements.subscriptionStatus)
+    );
 
   const handleGenerate = async () => {
     const ok = await runGeneration({
@@ -47,7 +60,9 @@ export function CreatePostFlow() {
       channels,
       tone,
       language,
-      additionalInstructions,
+      additionalInstructions: canUseCustomPrompts
+        ? additionalInstructions
+        : undefined,
     });
     if (ok) {
       setGenerated(true);
@@ -61,6 +76,14 @@ export function CreatePostFlow() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
+      <CreditGateNotice />
+      {entitlementStatus === "ready" &&
+        entitlements?.tier !== "free_trial" &&
+        ["past_due", "canceled", "expired"].includes(entitlements?.subscriptionStatus ?? "") && (
+          <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
+            Your subscription needs attention before you can generate posts. Update your billing details to continue.
+          </p>
+        )}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <Label htmlFor="create-post-source" className="text-sm font-medium">

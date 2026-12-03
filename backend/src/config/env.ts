@@ -1,9 +1,11 @@
+import crypto from "node:crypto";
 import dotenv from "dotenv";
 import { z } from "zod";
 
 dotenv.config();
 
 const LOCAL_DEFAULT_REDIS_URL = "redis://localhost:6379";
+const LOCAL_DEFAULT_APP_URL = "http://localhost:3000";
 
 function isValidRedisUrl(value: string): boolean {
   try {
@@ -17,6 +19,19 @@ function isValidRedisUrl(value: string): boolean {
   }
 }
 
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function normalizeOrigin(value: string): string {
+  return new URL(value).origin;
+}
+
 const isProduction = process.env.NODE_ENV === "production";
 
 const envSchema = z.object({
@@ -25,6 +40,24 @@ const envSchema = z.object({
   // Keep exact env key name used in .env to avoid breaking deployment config.
   SUPABASE_SECRETE_KEY: z.string().min(1, "SUPABASE_SECRETE_KEY is required"),
   OPENAI_API_KEY: z.string().min(1, "OPENAI_API_KEY is required"),
+  POSTPROXY_API_KEY: z.string().min(1, "POSTPROXY_API_KEY is required"),
+  POSTPROXY_API_BASE_URL: z
+    .string()
+    .trim()
+    .refine(isValidHttpUrl, "POSTPROXY_API_BASE_URL must be an HTTP/HTTPS URL")
+    .default("https://api.postproxy.dev"),
+  POSTPROXY_STATE_SECRET: z.string().optional(),
+  ENABLE_PRO_PLAN: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => v === "true"),
+  POSTPROXY_BILLING_ACTIVE: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => v !== "false"),
+  NEXT_PUBLIC_APP_URL: z.string().optional(),
+  APP_URL: z.string().optional(),
+  BACKEND_URL: z.string().optional(),
   REDIS_URL: z.preprocess(
     (raw) => {
       const trimmed = typeof raw === "string" ? raw.trim() : "";
@@ -54,15 +87,66 @@ if (!parsed.success) {
   throw new Error(`Invalid environment configuration: ${issues}`);
 }
 
+const rawAppUrl =
+  parsed.data.NEXT_PUBLIC_APP_URL?.trim() ||
+  parsed.data.APP_URL?.trim() ||
+  LOCAL_DEFAULT_APP_URL;
+
+if (!isValidHttpUrl(rawAppUrl)) {
+  throw new Error(
+    "Invalid environment configuration: NEXT_PUBLIC_APP_URL/APP_URL must be a valid HTTP/HTTPS URL",
+  );
+}
+
+const appUrl = normalizeOrigin(rawAppUrl);
+
+const rawBackendUrl =
+  parsed.data.BACKEND_URL?.trim() || `http://localhost:${parsed.data.PORT}`;
+
+if (!isValidHttpUrl(rawBackendUrl)) {
+  throw new Error(
+    "Invalid environment configuration: BACKEND_URL must be a valid HTTP/HTTPS URL",
+  );
+}
+
+const backendUrl = rawBackendUrl.replace(/\/+$/, "");
+
+const configuredCorsOrigins = parsed.data.CORS_ORIGINS
+  ? parsed.data.CORS_ORIGINS.split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+  : ["http://localhost:3000", "https://hepfol.vercel.app"];
+
+const corsOrigins = Array.from(
+  new Set([
+    ...configuredCorsOrigins.map((origin) =>
+      isValidHttpUrl(origin) ? normalizeOrigin(origin) : origin,
+    ),
+    appUrl,
+  ]),
+);
+
+const postproxyStateSecret =
+  parsed.data.POSTPROXY_STATE_SECRET?.trim() ||
+  crypto
+    .createHash("sha256")
+    .update(
+      `${parsed.data.SUPABASE_SECRETE_KEY}:${parsed.data.POSTPROXY_API_KEY}:postproxy-oauth-state`,
+    )
+    .digest("hex");
+
 export const env = {
   port: parsed.data.PORT,
   supabaseUrl: parsed.data.SUPABASE_URL,
   supabaseServiceKey: parsed.data.SUPABASE_SECRETE_KEY,
   openAiApiKey: parsed.data.OPENAI_API_KEY,
+  postproxyApiKey: parsed.data.POSTPROXY_API_KEY,
+  postproxyApiBaseUrl: parsed.data.POSTPROXY_API_BASE_URL.replace(/\/+$/, ""),
+  postproxyStateSecret,
+  enableProPlan: parsed.data.ENABLE_PRO_PLAN ?? false,
+  postproxyBillingActive: parsed.data.POSTPROXY_BILLING_ACTIVE ?? true,
+  appUrl,
+  backendUrl,
   redisUrl: parsed.data.REDIS_URL,
-  corsOrigins: parsed.data.CORS_ORIGINS
-    ? parsed.data.CORS_ORIGINS.split(",")
-        .map((origin) => origin.trim())
-        .filter(Boolean)
-    : ["http://localhost:3000", "https://hepfol.vercel.app"],
+  corsOrigins,
 } as const;

@@ -2,9 +2,28 @@
 
 import type { SocialChannel } from "@/lib/api/types";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 
-export type SavedPostStatus = "draft" | "scheduled" | "published";
+let draftOwnerId: string | null = null;
+let switchingDraftOwner = false;
+let draftOwnerSequence = 0;
+
+const userScopedDraftStorage = {
+  getItem: (key: string) =>
+    draftOwnerId
+      ? window.localStorage.getItem(key + ":" + draftOwnerId)
+      : null,
+  setItem: (key: string, value: string) => {
+    if (draftOwnerId && !switchingDraftOwner) {
+      window.localStorage.setItem(key + ":" + draftOwnerId, value);
+    }
+  },
+  removeItem: (key: string) => {
+    if (draftOwnerId) window.localStorage.removeItem(key + ":" + draftOwnerId);
+  },
+};
+
+export type SavedPostStatus = "draft";
 
 export type SavedPost = {
   id: string;
@@ -14,31 +33,22 @@ export type SavedPost = {
   hook?: string;
   firstComment?: string;
   status: SavedPostStatus;
-  scheduledFor?: string;
   createdAt: string;
 };
 
 type WorkspaceStore = {
   posts: SavedPost[];
-  connectedChannels: SocialChannel[];
 
   savePosts: (
     items: Array<Omit<SavedPost, "id" | "createdAt">>,
   ) => void;
   deletePost: (id: string) => void;
-  updatePostStatus: (
-    id: string,
-    status: SavedPostStatus,
-    scheduledFor?: string,
-  ) => void;
-  toggleConnectedChannel: (channel: SocialChannel) => void;
 };
 
 export const useWorkspaceStore = create<WorkspaceStore>()(
   persist(
     (set) => ({
       posts: [],
-      connectedChannels: [],
 
       savePosts: (items) =>
         set((state) => {
@@ -56,22 +66,43 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           posts: state.posts.filter((post) => post.id !== id),
         })),
 
-      updatePostStatus: (id, status, scheduledFor) =>
-        set((state) => ({
-          posts: state.posts.map((post) =>
-            post.id === id ? { ...post, status, scheduledFor } : post,
-          ),
-        })),
-
-      toggleConnectedChannel: (channel) =>
-        set((state) => ({
-          connectedChannels: state.connectedChannels.includes(channel)
-            ? state.connectedChannels.filter((item) => item !== channel)
-            : [...state.connectedChannels, channel],
-        })),
     }),
     {
       name: "hepfol-workspace",
+      storage: createJSONStorage(() => userScopedDraftStorage),
+      version: 1,
+      skipHydration: true,
+      migrate: (persistedState) => {
+        const previous = persistedState as {
+          posts?: Array<
+            Omit<SavedPost, "status"> & {
+              status?: string;
+              scheduledFor?: string;
+            }
+          >;
+        };
+        return {
+          posts: (previous.posts ?? []).map((post) => {
+            const { scheduledFor: _scheduledFor, status: _status, ...draft } = post;
+            return { ...draft, status: "draft" as const };
+          }),
+        };
+      },
     },
   ),
 );
+
+export function setDraftOwner(userId: string | null): void {
+  if (draftOwnerId === userId) return;
+  const sequence = ++draftOwnerSequence;
+  switchingDraftOwner = true;
+  draftOwnerId = userId;
+  useWorkspaceStore.setState({ posts: [] });
+  if (userId) {
+    void Promise.resolve(useWorkspaceStore.persist.rehydrate()).finally(() => {
+      if (sequence === draftOwnerSequence) switchingDraftOwner = false;
+    });
+  } else {
+    switchingDraftOwner = false;
+  }
+}

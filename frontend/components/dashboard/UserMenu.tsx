@@ -39,7 +39,7 @@ export function UserMenu() {
             className="flex items-center gap-2 rounded-full border border-border/70 bg-background py-1 pl-1 pr-2 transition-colors hover:bg-muted"
           >
             <Avatar size="sm">
-              <AvatarImage src={user?.avatarUrl ?? ""} alt="" />
+              <AvatarImage src={user?.avatarUrl ?? ""} alt="user avatar" />
               <AvatarFallback>{user?.initials ?? "HE"}</AvatarFallback>
             </Avatar>
             <span className="hidden max-w-32 truncate text-xs font-medium sm:block">

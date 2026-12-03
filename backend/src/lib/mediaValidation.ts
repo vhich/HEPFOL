@@ -59,6 +59,8 @@ export const jobIdSchema = z
   .string()
   .regex(/^[a-f0-9]{32}$/, "Invalid job ID format.");
 
+export const uuidSchema = z.string().uuid("Invalid identifier format.");
+
 export const generationPayloadSchema = z.object({
   transcript: z
     .string()

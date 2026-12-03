@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
 import { Queue } from "bullmq";
+import type { PlanTier } from "../config/plans";
 import type { SocialChannel } from "../lib/mediaValidation";
 import { createRedisConnection } from "../lib/redis";
+import type { CreditBucket } from "../repositories/user-entitlement.repo";
 import type { GenerationResult } from "../services/generation.service";
 import type { TranscriptionResult } from "../services/transcription.service";
 
@@ -17,6 +19,8 @@ export type TranscriptionJobData = {
 
 export type GenerationJobData = {
   userId: string;
+  tier?: PlanTier;
+  creditBucket?: CreditBucket;
   transcript: string;
   channels: SocialChannel[];
   tone: string;

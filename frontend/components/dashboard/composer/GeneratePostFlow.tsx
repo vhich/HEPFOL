@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { type ComposerFile, useComposerStore } from "@/stores/composer-store";
 import { useGenerationStore } from "@/stores/generation-store";
+import { useEntitlementStore } from "@/stores/entitlement-store";
 import { isUploadBusy, useUploadStore } from "@/stores/upload-store";
 import {
   AlertCircle,
@@ -30,6 +31,7 @@ import {
 import Image from "next/image";
 import { type ChangeEvent, type DragEvent, useRef } from "react";
 import { GeneratedContent } from "../generated-posts/GeneratedContent";
+import { CreditGateNotice } from "../entitlements/CreditGateNotice";
 import { ChannelSelector } from "./ChannelSelector";
 import { CustomizeOptions } from "./CustomizeOptions";
 
@@ -88,6 +90,9 @@ export function GeneratePostFlow() {
   const genError = useGenerationStore((state) => state.error);
   const runGeneration = useGenerationStore((state) => state.runGeneration);
   const resetGeneration = useGenerationStore((state) => state.reset);
+  const entitlements = useEntitlementStore((state) => state.entitlements);
+  const entitlementsStatus = useEntitlementStore((state) => state.status);
+  const entitlementLoad = useEntitlementStore((state) => state.load);
 
   if (isGenerated) {
     return <GeneratedContent />;
@@ -96,8 +101,17 @@ export function GeneratePostFlow() {
   const uploadBusy = isUploadBusy(uploadPhase);
   const genBusy = genPhase === "transcribing" || genPhase === "generating";
   const requiresTextContext = inputType === "images" || inputType === "pdf";
+  const subscriptionBlocked =
+    entitlements?.tier !== "free_trial" &&
+    ["past_due", "canceled", "expired"].includes(entitlements?.subscriptionStatus ?? "");
+  const canRunAi =
+    entitlementsStatus === "ready" &&
+    Boolean(entitlements?.features.canGeneratePosts) &&
+    (entitlements?.totalAvailableCredits ?? 0) > 0 &&
+    !subscriptionBlocked;
 
   const handleSelectedFiles = async (selected: FileList | File[]) => {
+    if (!canRunAi) return;
     const incoming = Array.from(selected);
     const selectionError = getSelectionError(incoming, inputType);
 
@@ -148,7 +162,7 @@ export function GeneratePostFlow() {
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragging(false);
-    if (event.dataTransfer.files?.length) {
+    if (canRunAi && event.dataTransfer.files?.length) {
       void handleSelectedFiles(event.dataTransfer.files);
     }
   };
@@ -172,15 +186,20 @@ export function GeneratePostFlow() {
   };
 
   const handleGenerate = async () => {
+    if (!entitlements && entitlementsStatus === "error") {
+      await entitlementLoad(true);
+      return;
+    }
     const ok = await runGeneration({
-      projectAssetId: primaryResult?.projectAssetId,
       file:
         !requiresTextContext && files[0]?.file ? files[0].file : undefined,
       transcript: requiresTextContext ? sourceText : undefined,
       channels,
       tone,
       language,
-      additionalInstructions,
+      additionalInstructions: entitlements?.features.canUseCustomPrompts
+        ? additionalInstructions
+        : undefined,
     });
 
     if (ok) {
@@ -189,6 +208,14 @@ export function GeneratePostFlow() {
   };
 
   const canGenerate =
+    entitlementsStatus === "ready" &&
+    Boolean(entitlements?.features.canGeneratePosts) &&
+    (entitlements?.totalAvailableCredits ?? 0) > 0 &&
+    !(
+      entitlements &&
+      entitlements.tier !== "free_trial" &&
+      ["past_due", "canceled", "expired"].includes(entitlements.subscriptionStatus)
+    ) &&
     !uploadBusy &&
     !genBusy &&
     files.length > 0 &&
@@ -197,6 +224,17 @@ export function GeneratePostFlow() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
+      <CreditGateNotice />
+      {entitlementsStatus === "ready" && subscriptionBlocked && (
+          <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
+            Your subscription needs attention before you can generate posts. Update your billing details to continue.
+          </p>
+        )}
+      {entitlementsStatus === "ready" && entitlements?.postproxyBillingActive === false && (
+        <p role="status" className="rounded-xl border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+          Postproxy publishing is temporarily paused. You can continue preparing drafts.
+        </p>
+      )}
       {/* Stepper */}
       <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
         {STEPS.map((item, idx) => {
@@ -242,6 +280,7 @@ export function GeneratePostFlow() {
                 key={tab.id}
                 type="button"
                 onClick={() => handleTabSwitch(tab.id)}
+                disabled={!canRunAi}
                 className={cn(
                   "flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-all",
                   active
@@ -282,6 +321,7 @@ export function GeneratePostFlow() {
         ref={inputRef}
         type="file"
         hidden
+        disabled={!canRunAi}
         accept={ACCEPT_BY_INPUT_TYPE[inputType]}
         multiple={inputType === "images"}
         onChange={handleFileChange}
@@ -314,11 +354,13 @@ export function GeneratePostFlow() {
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleDrop}
             onClick={() => inputRef.current?.click()}
+            aria-disabled={!canRunAi}
             className={cn(
               "cursor-pointer rounded-2xl border-2 border-dashed p-10 text-center transition-colors",
               isDragging
                 ? "border-primary bg-primary/5"
                 : "border-border hover:border-primary/50 hover:bg-muted/30",
+              !canRunAi && "cursor-not-allowed opacity-60",
             )}
           >
             <p className="text-sm font-medium text-primary">
@@ -330,6 +372,7 @@ export function GeneratePostFlow() {
             </p>
             <Button
               type="button"
+              disabled={!canRunAi}
               size="sm"
               onClick={(e) => {
                 e.stopPropagation();

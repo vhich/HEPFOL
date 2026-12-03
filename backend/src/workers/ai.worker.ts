@@ -12,6 +12,7 @@ import {
   generateSocialPosts,
   type GenerationResult,
 } from "../services/generation.service";
+import { creditService } from "../services/credit.service";
 import {
   transcribeMedia,
   type TranscriptionResult,
@@ -97,6 +98,8 @@ async function handleGenerationJob(
 ): Promise<GenerationResult> {
   const {
     userId,
+    tier,
+    creditBucket,
     transcript,
     channels,
     tone,
@@ -110,21 +113,52 @@ async function handleGenerationJob(
 
   try {
     await job.updateProgress(40);
-    const result = await generateSocialPosts({
-      transcript,
-      channels,
-      tone,
-      language,
-      additionalInstructions,
-    });
+    const result = await generateSocialPosts(
+      {
+        transcript,
+        channels,
+        tone,
+        language,
+        additionalInstructions,
+      },
+      { tier },
+    );
     await job.updateProgress(100);
 
     return result;
   } catch (err) {
+    const isUnrecoverable = err instanceof UnrecoverableError;
+    const maxAttempts = job.opts.attempts ?? 1;
+    const isFinalAttempt =
+      isUnrecoverable || job.attemptsMade + 1 >= maxAttempts;
+
     console.error("[worker:generation] job failed", {
       jobId: job.id,
+      attempt: job.attemptsMade + 1,
+      maxAttempts,
       message: err instanceof Error ? err.message : "Unknown error",
     });
+
+    if (isFinalAttempt && job.id) {
+      await creditService
+        .refundCreditForFailedJob({
+          userId,
+          jobId: String(job.id),
+          bucket: creditBucket,
+          reason: err instanceof Error ? err.message : "generation_failed",
+        })
+        .catch((refundErr) => {
+          console.error("[worker:generation] credit refund failed", {
+            jobId: job.id,
+            message:
+              refundErr instanceof Error ? refundErr.message : "Unknown error",
+          });
+        });
+    }
+
+    if (isUnrecoverable) {
+      throw new UnrecoverableError("Content generation failed.");
+    }
     throw new Error("Content generation failed.");
   }
 }

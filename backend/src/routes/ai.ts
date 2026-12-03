@@ -15,11 +15,16 @@ import {
   normalizeExtension,
   safeDisplayName,
 } from "../lib/mediaValidation";
+import { requireTranscriptionEntitlement } from "../policies/entitlement.policy";
 import {
-  enqueueGenerationJob,
   enqueueTranscriptionJob,
   getOwnedAiJobStatus,
 } from "../queues/ai.queue";
+import {
+  EntitlementError,
+  idempotencyKeySchema,
+} from "../schemas/entitlement.schema";
+import { generationOrchestrator } from "../services/generation.service";
 import {
   createUserTempDir,
   readMagicHeader,
@@ -39,7 +44,7 @@ export async function aiRoutes(server: FastifyInstance) {
    */
   server.post(
     "/ai/transcribe",
-    { preHandler: requireAuth },
+    { preHandler: [requireAuth, requireTranscriptionEntitlement] },
     async (request: FastifyRequest, reply: FastifyReply) => {
       const user = request.user;
       if (!user?.id) {
@@ -152,7 +157,8 @@ export async function aiRoutes(server: FastifyInstance) {
   );
 
   /**
-   * Enqueues an asynchronous GPT-4o-mini social post generation job.
+   * Enqueues an asynchronous social post generation job with entitlement checks,
+   * idempotency protection, and atomic 1-credit reservation.
    */
   server.post(
     "/ai/generate",
@@ -167,25 +173,71 @@ export async function aiRoutes(server: FastifyInstance) {
       if (!parsed.success) {
         return reply.code(400).send({
           success: false,
-          error: parsed.error.issues[0]?.message || "Invalid generation request.",
+          error:
+            parsed.error.issues[0]?.message || "Invalid generation request.",
         });
       }
 
-      const jobId = await enqueueGenerationJob({
-        userId: user.id,
-        transcript: parsed.data.transcript,
-        channels: parsed.data.channels,
-        tone: parsed.data.tone,
-        language: parsed.data.language,
-        additionalInstructions: parsed.data.additionalInstructions,
-      });
+      const rawIdemHeader = request.headers["idempotency-key"];
+      const rawIdemBody = (request.body as { idempotencyKey?: unknown } | null)
+        ?.idempotencyKey;
+      const candidateKey =
+        typeof rawIdemHeader === "string"
+          ? rawIdemHeader
+          : typeof rawIdemBody === "string"
+            ? rawIdemBody
+            : undefined;
 
-      return reply.code(202).send({
-        success: true,
-        jobId,
-        queue: "generation",
-        status: "queued",
-      });
+      let idempotencyKey: string | undefined;
+      if (candidateKey !== undefined) {
+        const parsedKey = idempotencyKeySchema.safeParse(candidateKey);
+        if (!parsedKey.success) {
+          return reply.code(400).send({
+            success: false,
+            error:
+              parsedKey.error.issues[0]?.message || "Invalid idempotency key.",
+          });
+        }
+        idempotencyKey = parsedKey.data;
+      }
+
+      try {
+        const result =
+          await generationOrchestrator.enqueueRepurposingGeneration({
+            userId: user.id,
+            payload: parsed.data,
+            idempotencyKey,
+          });
+
+        request.log.info(
+          {
+            userId: user.id,
+            jobId: result.jobId,
+            reused: result.reused,
+            creditReserved: result.creditReserved,
+          },
+          "generation job queued",
+        );
+
+        return reply.code(202).send({
+          success: true,
+          ...result,
+        });
+      } catch (err) {
+        if (err instanceof EntitlementError) {
+          request.log.warn(
+            { userId: user.id, code: err.code },
+            "generation blocked by entitlement policy",
+          );
+          return reply.code(err.statusCode).send({
+            success: false,
+            error: err.message,
+            code: err.code,
+            ...(err.details ? { details: err.details } : {}),
+          });
+        }
+        throw err;
+      }
     },
   );
 

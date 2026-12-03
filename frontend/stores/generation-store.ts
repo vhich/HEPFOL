@@ -1,14 +1,15 @@
 "use client";
 
 import {
-  generateAndWait,
-  transcribeAndWait,
+  generatePosts,
+  pollAiJob,
   transcribeFileAndWait,
 } from "@/lib/api/ai";
-import { getErrorMessage } from "@/lib/api/client";
-import type { GeneratedChannelPost, SocialChannel } from "@/lib/api/types";
+import { ApiError, getErrorMessage } from "@/lib/api/client";
+import type { GeneratedChannelPost, GenerationResult, SocialChannel } from "@/lib/api/types";
 import { CHANNELS_BY_ID, channelLabel } from "@/lib/channels";
 import { MIN_TRANSCRIPT_CHARS } from "@/lib/media-rules";
+import { useEntitlementStore } from "@/stores/entitlement-store";
 import { create } from "zustand";
 
 export type GenerationPhase =
@@ -30,7 +31,6 @@ export type PostDraft = {
 };
 
 type RunGenerationInput = {
-  projectAssetId?: string;
   file?: File;
   transcript?: string;
   channels: SocialChannel[];
@@ -58,6 +58,7 @@ type GenerationStore = {
 };
 
 let activeController: AbortController | null = null;
+let retryableSubmission: { signature: string; idempotencyKey: string } | null = null;
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
@@ -90,7 +91,6 @@ export const useGenerationStore = create<GenerationStore>((set, get) => ({
   activeChannel: null,
 
   runGeneration: async ({
-    projectAssetId,
     file,
     transcript: directTranscript,
     channels,
@@ -124,14 +124,7 @@ export const useGenerationStore = create<GenerationStore>((set, get) => ({
       let detectedLanguage: string | null = null;
 
       if (!sourceTranscript) {
-        if (projectAssetId) {
-          const transcription = await transcribeAndWait(
-            { projectAssetId },
-            { signal: controller.signal },
-          );
-          sourceTranscript = transcription.text;
-          detectedLanguage = transcription.language;
-        } else if (file) {
+        if (file) {
           const transcription = await transcribeFileAndWait(
             file,
             undefined,
@@ -161,15 +154,28 @@ export const useGenerationStore = create<GenerationStore>((set, get) => ({
         progressMessage: "Writing platform-native posts...",
       });
 
-      const generation = await generateAndWait(
-        {
-          transcript: sourceTranscript,
-          channels,
-          tone,
-          language,
-          additionalInstructions:
-            additionalInstructions?.trim() || undefined,
-        },
+      const payload = {
+        transcript: sourceTranscript,
+        channels,
+        tone,
+        language,
+        additionalInstructions: additionalInstructions?.trim() || undefined,
+      };
+      const signature = JSON.stringify(payload);
+      if (retryableSubmission?.signature !== signature) {
+        retryableSubmission = {
+          signature,
+          idempotencyKey: crypto.randomUUID(),
+        };
+      }
+      const enqueue = await generatePosts(
+        payload,
+        retryableSubmission.idempotencyKey,
+      );
+      void useEntitlementStore.getState().load(true);
+      const generation = await pollAiJob<GenerationResult>(
+        "generation",
+        enqueue.jobId,
         { signal: controller.signal },
       );
 
@@ -184,6 +190,8 @@ export const useGenerationStore = create<GenerationStore>((set, get) => ({
         progressMessage: "Posts ready.",
         error: null,
       });
+      retryableSubmission = null;
+      void useEntitlementStore.getState().load(true);
 
       return true;
     } catch (error) {
@@ -196,6 +204,15 @@ export const useGenerationStore = create<GenerationStore>((set, get) => ({
         progressMessage: "",
         error: getErrorMessage(error, "Generation failed. Please try again."),
       });
+      const canReuseSubmissionKey =
+        (error instanceof ApiError &&
+          (error.isNetworkError ||
+            error.status >= 500 ||
+            error.code === "CONCURRENT_JOB_IN_PROGRESS")) ||
+        (error instanceof Error &&
+          error.message.includes("taking longer than expected"));
+      if (!canReuseSubmissionKey) retryableSubmission = null;
+      void useEntitlementStore.getState().load(true);
       return false;
     } finally {
       if (activeController === controller) {
@@ -269,6 +286,7 @@ export const useGenerationStore = create<GenerationStore>((set, get) => ({
   reset: () => {
     activeController?.abort();
     activeController = null;
+    retryableSubmission = null;
     set({
       phase: "idle",
       progressMessage: "",

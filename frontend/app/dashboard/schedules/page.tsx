@@ -5,25 +5,22 @@ import { CHANNELS_BY_ID } from "@/lib/channels";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import { CalendarClock, CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { FileText, Plus, Trash2 } from "lucide-react";
 
 export default function SchedulesPage() {
   const posts = useWorkspaceStore((state) => state.posts);
-  const updatePostStatus = useWorkspaceStore((state) => state.updatePostStatus);
   const deletePost = useWorkspaceStore((state) => state.deletePost);
   const openComposer = useUiStore((state) => state.openComposer);
 
-  const scheduledPosts = posts.filter(
-    (post) => post.status === "scheduled" || post.status === "published",
-  );
+  const drafts = posts.filter((post) => post.status === "draft");
 
   return (
     <section className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-heading text-2xl font-semibold">Schedules</h1>
+          <h1 className="font-heading text-2xl font-semibold">Drafts</h1>
           <p className="text-sm text-muted-foreground">
-            Track upcoming queued posts and recently published items.
+            Review content saved in this browser. Scheduling and publishing aren’t available yet.
           </p>
         </div>
 
@@ -33,21 +30,20 @@ export default function SchedulesPage() {
           className="gap-2"
         >
           <Plus className="size-4" />
-          Schedule post
+          Create draft
         </Button>
       </div>
 
-      {scheduledPosts.length === 0 ? (
+      {drafts.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/60 px-6 py-16 text-center">
           <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <CalendarClock className="size-6" />
+            <FileText className="size-6" />
           </div>
           <h2 className="font-heading text-lg font-medium">
-            Nothing scheduled yet
+            No drafts yet
           </h2>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            Generate or create posts in the composer and choose Schedule Posts to
-            queue them here.
+            Generate or write a post, then save it as a draft to keep it here on this browser.
           </p>
           <Button
             type="button"
@@ -55,12 +51,12 @@ export default function SchedulesPage() {
             className="mt-6 gap-2"
           >
             <Plus className="size-4" />
-            Create first scheduled post
+            Create your first draft
           </Button>
         </div>
       ) : (
         <div className="space-y-3">
-          {scheduledPosts.map((post) => {
+          {drafts.map((post) => {
             const meta = CHANNELS_BY_ID[post.channel];
             const Icon = meta?.icon;
 
@@ -87,21 +83,9 @@ export default function SchedulesPage() {
                       <span className="text-sm font-semibold">
                         {post.label}
                       </span>
-                      <span
-                        className={cn(
-                          "rounded-full px-2 py-0.5 text-[11px] font-medium capitalize",
-                          post.status === "published"
-                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                            : "bg-primary/15 text-primary",
-                        )}
-                      >
-                        {post.status}
+                      <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary">
+                        Draft
                       </span>
-                      {post.scheduledFor && (
-                        <span className="text-xs text-muted-foreground">
-                          {new Date(post.scheduledFor).toLocaleString()}
-                        </span>
-                      )}
                     </div>
                     <p className="line-clamp-2 text-sm text-muted-foreground">
                       {post.content}
@@ -110,23 +94,11 @@ export default function SchedulesPage() {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  {post.status === "scheduled" && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => updatePostStatus(post.id, "published")}
-                      className="gap-1.5"
-                    >
-                      <CheckCircle2 className="size-3.5" />
-                      Mark published
-                    </Button>
-                  )}
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="Delete scheduled post"
+                    aria-label="Delete draft"
                     onClick={() => deletePost(post.id)}
                     className="text-destructive hover:text-destructive"
                   >

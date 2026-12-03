@@ -8,6 +8,7 @@ import {
   TONE_OPTIONS,
   useComposerStore,
 } from "@/stores/composer-store";
+import { useEntitlementStore } from "@/stores/entitlement-store";
 
 export function CustomizeOptions() {
   const tone = useComposerStore((state) => state.tone);
@@ -20,6 +21,9 @@ export function CustomizeOptions() {
   const setAdditionalInstructions = useComposerStore(
     (state) => state.setAdditionalInstructions,
   );
+  const entitlements = useEntitlementStore((state) => state.entitlements);
+  const entitlementStatus = useEntitlementStore((state) => state.status);
+  const canUseCustomPrompts = entitlements?.features.canUseCustomPrompts ?? false;
 
   return (
     <div className="space-y-4">
@@ -81,9 +85,17 @@ export function CustomizeOptions() {
           value={additionalInstructions}
           maxLength={MAX_ADDITIONAL_INSTRUCTIONS_CHARS}
           onChange={(e) => setAdditionalInstructions(e.target.value)}
+          disabled={!canUseCustomPrompts}
           placeholder="e.g. Include a CTA to subscribe, avoid emojis, keep sentences short..."
           className="min-h-20 resize-none text-sm"
         />
+        {!canUseCustomPrompts && (
+          <p className="text-xs text-muted-foreground">
+            {entitlementStatus === "ready"
+              ? "Custom prompts and brand voice are available on paid plans. You can still choose tone and language here."
+              : "Loading plan features…"}
+          </p>
+        )}
       </div>
     </div>
   );

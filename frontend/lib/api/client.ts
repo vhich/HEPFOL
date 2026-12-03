@@ -6,15 +6,23 @@ import type { ApiErrorBody } from "./types";
  * Error thrown for every failed API call.
  *
  * `status === 0` means the request never reached the server (network/CORS).
- * `status === 401` should send the user back to sign-in.
+ * `status === 401` means the user needs to sign in again.
  */
 export class ApiError extends Error {
   readonly status: number;
+  readonly code?: string;
+  readonly details?: Record<string, unknown>;
 
-  constructor(message: string, status: number) {
+  constructor(
+    message: string,
+    status: number,
+    options?: { code?: string; details?: Record<string, unknown> },
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = options?.code;
+    this.details = options?.details;
   }
 
   get isUnauthorized(): boolean {
@@ -137,7 +145,16 @@ export async function apiRequest<T>(
   const payload = await readJson(response);
 
   if (isApiErrorBody(payload)) {
-    throw new ApiError(payload.error, response.status);
+    throw new ApiError(
+      response.status === 401
+        ? "Your session expired. Please sign in again."
+        : payload.error,
+      response.status,
+      {
+      code: payload.code,
+      details: payload.details,
+      },
+    );
   }
 
   if (!response.ok) {

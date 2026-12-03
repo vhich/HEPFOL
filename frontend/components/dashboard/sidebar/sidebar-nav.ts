@@ -1,8 +1,8 @@
 import type { LucideIcon } from "lucide-react";
-import { CalendarClock, LayoutDashboard, SquareText } from "lucide-react";
+import { FileText, LayoutDashboard, SquareText } from "lucide-react";
 
 export type SidebarNavItem = {
-  id: "home" | "contents" | "schedules";
+  id: "home" | "contents" | "drafts";
   label: string;
   description: string;
   href: string;
@@ -26,11 +26,11 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
     icon: SquareText,
   },
   {
-    id: "schedules",
-    label: "Schedules",
-    description: "Planned publishing",
+    id: "drafts",
+    label: "Drafts",
+    description: "Saved in this browser",
     href: "/dashboard/schedules",
-    icon: CalendarClock,
+    icon: FileText,
   },
 ];
 

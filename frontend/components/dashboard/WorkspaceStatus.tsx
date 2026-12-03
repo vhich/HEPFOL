@@ -10,7 +10,7 @@ const HEALTH_CHECK_INTERVAL_MS = 60_000;
 
 const COPY: Record<ApiHealth, string> = {
   checking: "Checking API",
-  online: "All systems normal",
+  online: "API online",
   offline: "API unreachable",
 };
 

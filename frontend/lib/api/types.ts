@@ -28,6 +28,69 @@ export type SocialChannel = (typeof SOCIAL_CHANNELS)[number];
 export type ApiErrorBody = {
   success: false;
   error: string;
+  code?: string;
+  details?: Record<string, unknown>;
+};
+
+export type UserEntitlements = {
+  userId: string;
+  tier: "free_trial" | "starter" | "creator" | "pro";
+  displayName: string;
+  subscriptionStatus: "active" | "trialing" | "past_due" | "canceled" | "expired";
+  creditsBalance: number;
+  addonCreditsBalance: number;
+  totalAvailableCredits: number;
+  maxSocialAccounts: number;
+  connectedAccountsCount: number;
+  remainingSocialAccountSlots: number;
+  features: {
+    canGeneratePosts: boolean;
+    canChooseToneAndLanguage: boolean;
+    canCopyAndDownload: boolean;
+    canUseCustomPrompts: boolean;
+    canSchedulePublish: boolean;
+    canPurchaseAddons: boolean;
+  };
+  postproxyBillingActive: boolean;
+  trialMessage: string | null;
+  creditPacks: Array<{
+    id: string;
+    credits: number;
+    priceUsd: number;
+    expiresWithMonthlyReset: false;
+  }>;
+  availablePlans: Array<{
+    tier: "starter" | "creator" | "pro";
+    displayName: string;
+    priceUsdMonthly: number;
+    monthlyCredits: number;
+    maxSocialAccounts: number;
+  }>;
+};
+
+export type EntitlementsResponse = ApiEnvelope<{
+  entitlements: UserEntitlements;
+}>;
+
+export type WorkspaceRecord = {
+  id: string;
+  user_id: string;
+  name: string | null;
+  postproxy_profile_group_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ConnectedSocialAccount = {
+  id: string;
+  workspace_id: string;
+  platform: SocialChannel;
+  account_name: string;
+  platform_account_id: string | null;
+  status: "active" | "expired" | "inactive" | "disconnected";
+  postproxy_profile_id: string;
+  needsReconnect: boolean;
+  placements: Array<{ id: string; name: string; destination_type: string; status: string }>;
 };
 
 /** Every successful backend response is `{ success: true, ...payload }`. */
@@ -101,12 +164,6 @@ export type TranscriptionResult = {
   model: "whisper-1";
 };
 
-export type TranscribeAssetPayload = {
-  projectAssetId: string;
-  /** ISO-639-1, e.g. `"en"` — omit for auto-detection. */
-  language?: string;
-};
-
 /* ------------------------------------------------------------------ */
 /* Generation (`POST /ai/generate`)                                    */
 /* ------------------------------------------------------------------ */
@@ -134,7 +191,6 @@ export type GenerationPayload = {
   tone?: string;
   language?: string;
   additionalInstructions?: string;
-  projectId?: string;
 };
 
 /* ------------------------------------------------------------------ */
@@ -168,4 +224,7 @@ export type AiEnqueueResponse = ApiEnvelope<{
   jobId: string;
   queue: AiQueueType;
   status: "queued";
+  reused?: boolean;
+  creditReserved?: 0 | 1;
+  creditsRemaining?: number;
 }>;

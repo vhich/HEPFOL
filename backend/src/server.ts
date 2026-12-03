@@ -11,7 +11,10 @@ import {
 import { closeRedisConnections } from "./lib/redis";
 import { closeAiQueues } from "./queues/ai.queue";
 import { aiRoutes } from "./routes/ai";
+import { entitlementRoutes } from "./routes/entitlements";
+import { postproxyRoutes } from "./routes/postproxy";
 import { uploadRoutes } from "./routes/upload";
+import { EntitlementError } from "./schemas/entitlement.schema";
 import { stopUploadJobCleanup } from "./services/upload-background.service";
 import { startAiWorkers, stopAiWorkers } from "./workers/ai.worker";
 
@@ -39,6 +42,15 @@ server.setErrorHandler((error, _request, reply) => {
     return reply.code(400).send({
       success: false,
       error: error.issues[0]?.message || "Invalid request payload.",
+    });
+  }
+
+  if (error instanceof EntitlementError) {
+    return reply.code(error.statusCode).send({
+      success: false,
+      error: error.message,
+      code: error.code,
+      ...(error.details ? { details: error.details } : {}),
     });
   }
 
@@ -74,6 +86,8 @@ server.server.headersTimeout = 66_000;
 
 await server.register(uploadRoutes);
 await server.register(aiRoutes);
+await server.register(postproxyRoutes);
+await server.register(entitlementRoutes);
 
 let shuttingDown = false;
 async function shutdown(signal: string) {

@@ -1,13 +1,17 @@
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { z } from "zod";
+import type { PlanTier } from "../config/plans";
 import {
   ALLOWED_CHANNELS,
   generationPayloadSchema,
   type SocialChannel,
 } from "../lib/mediaValidation";
 import { openai } from "../lib/openai";
-
-const GENERATION_MODEL = "gpt-4o-mini" as const;
+import { entitlementPolicy } from "../policies/entitlement.policy";
+import { enqueueGenerationJob } from "../queues/ai.queue";
+import type { CreditBucket } from "../repositories/user-entitlement.repo";
+import { creditService } from "./credit.service";
+import { modelRouterService, type GenerationModel } from "./model-router.service";
 
 const CHANNEL_GUIDELINES: Record<SocialChannel, string> = {
   linkedin:
@@ -40,13 +44,13 @@ export type GeneratedChannelPost = z.infer<typeof generatedPostSchema>;
 
 export type GenerationResult = {
   posts: GeneratedChannelPost[];
-  model: typeof GENERATION_MODEL;
+  model: GenerationModel;
   tone: string;
   language: string;
 };
 
 /**
- * Builds system and user messages for GPT-4o-mini.
+ * Builds system and user messages for LLM post generation.
  * Transcript content is wrapped inside explicit delimiters to reduce prompt-injection risk.
  */
 export function buildGenerationMessages(
@@ -127,17 +131,21 @@ export function parseGenerationResponse(
 }
 
 /**
- * Generates tailored social media posts from a transcript using `gpt-4o-mini`.
- * Validates input parameters before invoking the OpenAI API.
+ * Generates tailored social media posts from a transcript using the tier's
+ * configured model from `modelRouterService`.
  */
 export async function generateSocialPosts(
   rawInput: unknown,
+  options?: { tier?: PlanTier },
 ): Promise<GenerationResult> {
   const input = generationPayloadSchema.parse(rawInput);
+  const model = modelRouterService.resolveGenerationModel(
+    options?.tier ?? "free_trial",
+  );
   const messages = buildGenerationMessages(input);
 
   const completion = await openai.chat.completions.create({
-    model: GENERATION_MODEL,
+    model,
     response_format: { type: "json_object" },
     temperature: 0.7,
     messages,
@@ -152,8 +160,106 @@ export async function generateSocialPosts(
 
   return {
     posts,
-    model: GENERATION_MODEL,
+    model,
     tone: input.tone,
     language: input.language,
   };
 }
+
+export type EnqueueRepurposingResult = {
+  jobId: string;
+  queue: "generation";
+  status: "queued";
+  reused: boolean;
+  creditReserved: 0 | 1;
+  creditsRemaining?: number;
+};
+
+/**
+ * Orchestrates entitlement validation, idempotency check, atomic 1-credit
+ * reservation, and BullMQ enqueue so route handlers remain thin.
+ */
+export function createGenerationOrchestrator(deps?: {
+  policy?: typeof entitlementPolicy;
+  credits?: typeof creditService;
+  enqueue?: (data: {
+    userId: string;
+    tier: PlanTier;
+    creditBucket: CreditBucket;
+    transcript: string;
+    channels: SocialChannel[];
+    tone: string;
+    language: string;
+    additionalInstructions?: string;
+  }) => Promise<string>;
+}) {
+  const policy = deps?.policy ?? entitlementPolicy;
+  const credits = deps?.credits ?? creditService;
+  const enqueue = deps?.enqueue ?? enqueueGenerationJob;
+
+  return {
+    async enqueueRepurposingGeneration(params: {
+      userId: string;
+      payload: GenerationRequest;
+      idempotencyKey?: string;
+    }): Promise<EnqueueRepurposingResult> {
+      const profile = await policy.assertCanGenerate(params.userId, {
+        additionalInstructions: params.payload.additionalInstructions,
+      });
+
+      const outcome = await credits.reserveCreditForGeneration({
+        userId: params.userId,
+        idempotencyKey: params.idempotencyKey,
+      });
+
+      if (outcome.reused) {
+        return {
+          jobId: outcome.jobId,
+          queue: "generation",
+          status: "queued",
+          reused: true,
+          creditReserved: 0,
+        };
+      }
+
+      try {
+        const jobId = await enqueue({
+          userId: params.userId,
+          tier: profile.tier,
+          creditBucket: outcome.reservation.bucket,
+          transcript: params.payload.transcript,
+          channels: params.payload.channels,
+          tone: params.payload.tone,
+          language: params.payload.language,
+          additionalInstructions: params.payload.additionalInstructions,
+        });
+
+        await credits.finalizeReservation({
+          jobId,
+          idemKey: outcome.idemKey,
+          lockKey: outcome.lockKey,
+        });
+
+        return {
+          jobId,
+          queue: "generation",
+          status: "queued",
+          reused: false,
+          creditReserved: 1,
+          creditsRemaining:
+            outcome.reservation.creditsBalance +
+            outcome.reservation.addonCreditsBalance,
+        };
+      } catch (err) {
+        await credits.rollbackUnqueuedReservation({
+          userId: params.userId,
+          bucket: outcome.reservation.bucket,
+          lockKey: outcome.lockKey,
+        });
+        throw err;
+      }
+    },
+  };
+}
+
+export const generationOrchestrator = createGenerationOrchestrator();
