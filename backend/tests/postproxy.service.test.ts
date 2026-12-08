@@ -298,6 +298,7 @@ describe("Postproxy connection service flows", () => {
       },
       async deleteProfile(profileId) {
         deletedProfileIds.push(profileId);
+        delete profilesMap[profileId];
       },
     };
 
@@ -322,6 +323,7 @@ describe("Postproxy connection service flows", () => {
         profile_group_id: "grp_acme",
         status: "active",
         platform_account_id: "li_user_99",
+        avatar_url: "https://cdn.postproxy.dev/profiles/jane.jpg",
       },
     };
     const { service, deletedProfileIds } = setup(profiles);
@@ -347,6 +349,7 @@ describe("Postproxy connection service flows", () => {
     });
     assert.equal(cb.ok, true);
     if (cb.ok) {
+      assert.equal(cb.account.avatar_url, "https://cdn.postproxy.dev/profiles/jane.jpg");
       assert.equal(cb.placements.length, 2);
       assert.equal(cb.placements[0].destination_type, "personal");
       assert.equal(cb.placements[0].postproxy_placement_id, "personal");
@@ -366,6 +369,12 @@ describe("Postproxy connection service flows", () => {
     assert.equal(listed.accounts.length, 1);
     assert.equal(listed.accounts[0].placements.length, 2);
     assert.equal(listed.accounts[0].needsReconnect, false);
+    await assert.rejects(
+      () => service.startSocialConnection(ownerId, workspaceId, "linkedin"),
+      (error: unknown) =>
+        error instanceof PostproxyServiceError &&
+        error.code === "platform_already_connected",
+    );
 
     // Simulate token expiration on Postproxy and run sync.
     profiles.prof_li.status = "expired";

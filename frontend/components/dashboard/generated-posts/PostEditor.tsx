@@ -3,32 +3,14 @@
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import type { PlatformMediaRule } from "@/lib/platform-media-rules";
-import type { PreviewMedia, PreviewPost } from "@/lib/types/preview";
+import type { EditorMediaFile, PostEditorProps } from "./types";
 import { cn } from "@/lib/utils";
 import { AlertCircle, AlertTriangle, X } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useMemo, useState } from "react";
 import { FileUploadLabel } from "../FileUploadLabel";
 
-export type EditorMediaFile = PreviewMedia & {
-  file: File;
-};
-
-type Props = {
-  post: PreviewPost & { maxCharacters: number };
-  value: string;
-  onChange: (value: string) => void;
-  media: EditorMediaFile[];
-  onMediaChange: (files: EditorMediaFile[]) => void;
-  platformRules?: PlatformMediaRule;
-  firstComment?: string;
-  onFirstCommentChange?: (value: string) => void;
-  shareToFeed?: boolean;
-  onShareToFeedChange?: (value: boolean) => void;
-  showFirstComment?: boolean;
-  showShareToFeed?: boolean;
-};
+export type { EditorMediaFile } from "./types";
 
 export function PostEditor({
   post,
@@ -43,7 +25,7 @@ export function PostEditor({
   onShareToFeedChange,
   showFirstComment = false,
   showShareToFeed = false,
-}: Props) {
+}: PostEditorProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 

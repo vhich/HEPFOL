@@ -1,20 +1,20 @@
 "use client";
 
 import type { PostPreviewProps } from "@/lib/types/preview";
+import { ChannelAvatar } from "../../channels/ChannelAvatar";
 import { cn } from "cn";
 import { MessageCircle, MoreHorizontal, Share2, ThumbsUp } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
-
-type Props = PostPreviewProps;
 
 export function FacebookPost({
   post,
   content,
   media = [],
   firstComment,
-}: Props) {
+}: PostPreviewProps) {
   const format = post.format ?? "post";
+  const accountName = post.accountName ?? "Your Page";
   const hasMedia = media.length > 0;
   const [activeIndex, setActiveIndex] = useState(0);
   // STORY
@@ -44,9 +44,9 @@ export function FacebookPost({
             )
           ) : null}
           <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-2 p-3">
-            <div className="size-9 rounded-full bg-white/20 ring-2 ring-white" />
+            <ChannelAvatar platform="facebook" label={accountName} src={post.avatarUrl} size="lg" />
             <div>
-              <p className="text-sm font-semibold text-white">Your Page</p>
+              <p className="text-sm font-semibold text-white">{accountName}</p>
               <p className="text-[11px] text-white/70">Just now</p>
             </div>
           </div>
@@ -91,7 +91,10 @@ export function FacebookPost({
             </div>
           )}
           <div className="absolute bottom-4 left-3 right-12 z-10">
-            <p className="text-sm font-semibold text-white">Your Page</p>
+            <div className="mb-2 flex items-center gap-2">
+              <ChannelAvatar platform="facebook" label={accountName} src={post.avatarUrl} size="sm" />
+              <p className="text-sm font-semibold text-white">{accountName}</p>
+            </div>
             <p className="mt-1 line-clamp-3 text-sm text-white/90">{content}</p>
           </div>
           <div className="absolute bottom-6 right-3 flex flex-col items-center gap-4 text-white">
@@ -108,9 +111,9 @@ export function FacebookPost({
   return (
     <div className="mx-auto w-full max-w-105 overflow-hidden rounded-xl border bg-card shadow-sm">
       <div className="flex items-center gap-3 p-3">
-        <div className="size-10 rounded-full bg-muted" />
+        <ChannelAvatar platform="facebook" label={accountName} src={post.avatarUrl} size="lg" />
         <div className="flex-1">
-          <p className="text-sm font-semibold">Your Page</p>
+          <p className="text-sm font-semibold">{accountName}</p>
           <p className="text-xs text-muted-foreground">Just now · 🌎</p>
         </div>
         <MoreHorizontal className="size-5 text-muted-foreground" />
@@ -191,7 +194,7 @@ export function FacebookPost({
 
       {firstComment && (
         <div className="border-t px-3 py-2 text-sm">
-          <span className="font-semibold">Your Page</span> {firstComment}
+          <span className="font-semibold">{accountName}</span> {firstComment}
         </div>
       )}
     </div>

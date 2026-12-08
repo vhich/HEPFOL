@@ -1,12 +1,11 @@
 "use client";
 
 import type { PostPreviewProps } from "@/lib/types/preview";
+import { ChannelAvatar } from "../../channels/ChannelAvatar";
 import { Bookmark, Heart, MessageCircle, Share2 } from "lucide-react";
 import Image from "next/image";
 
-type Props = PostPreviewProps;
-
-export function TikTokPost({ post, content, media = [] }: Props) {
+export function TikTokPost({ post, content, media = [] }: PostPreviewProps) {
   const hasMedia = media.length > 0;
   const first = media[0];
 
@@ -45,7 +44,10 @@ export function TikTokPost({ post, content, media = [] }: Props) {
         )}
 
         <div className="absolute bottom-5 left-4 right-14 z-10">
-          <p className="text-sm font-semibold">@yourbrand</p>
+          <div className="mb-2 flex items-center gap-2">
+            <ChannelAvatar platform="tiktok" label={post.accountName ?? "yourbrand"} src={post.avatarUrl} size="sm" />
+            <p className="text-sm font-semibold">@{post.accountName?.replace(/^@/, "") ?? "yourbrand"}</p>
+          </div>
           <p className="mt-2 line-clamp-3 text-sm leading-5">{content}</p>
         </div>
 

@@ -126,4 +126,73 @@ describe("createPostproxyClient", () => {
     assert.equal(placements[0].type, "personal");
     assert.equal(placements[1].id, "110810308");
   });
+
+  it("scopes post creation to a profile group and uses Postproxy's platform-delete endpoint", async () => {
+    const calls: Array<{
+      url: string;
+      method: string | undefined;
+      body: string | undefined;
+    }> = [];
+    const client = createPostproxyClient({
+      apiKey: "test-key",
+      fetchImpl: async (input, init) => {
+        calls.push({
+          url: String(input),
+          method: init?.method,
+          body: typeof init?.body === "string" ? init.body : undefined,
+        });
+        return new Response(JSON.stringify({ id: "provider-post-1" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+
+    await client.createPost(
+      {
+        post: { body: "Hello", draft: true },
+        profiles: ["prof_1"],
+        media: [],
+        platforms: { twitter: {} },
+      },
+      "grp_1",
+    );
+    await client.deletePostOnPlatform("provider-post-1", "grp_1");
+
+    assert.match(calls[0]?.url ?? "", /profile_group_id=grp_1/);
+    assert.equal(calls[0]?.method, "POST");
+    assert.deepEqual(JSON.parse(calls[0]?.body ?? "{}"), {
+      post: { body: "Hello", draft: true },
+      profiles: ["prof_1"],
+      media: [],
+      platforms: { twitter: {} },
+    });
+    assert.match(
+      calls[1]?.url ?? "",
+      /\/api\/posts\/provider-post-1\/delete_on_platform\?profile_group_id=grp_1/,
+    );
+    assert.equal(calls[1]?.method, "POST");
+  });
+
+  it("deletes a Postproxy webhook by its provider ID", async () => {
+    let requestUrl = "";
+    let requestMethod: string | undefined;
+    const client = createPostproxyClient({
+      apiKey: "test-key",
+      fetchImpl: async (input, init) => {
+        requestUrl = String(input);
+        requestMethod = init?.method;
+        return new Response(JSON.stringify({ deleted: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+
+    const result = await client.deleteWebhook("wh_123");
+
+    assert.match(requestUrl, /\/api\/webhooks\/wh_123$/);
+    assert.equal(requestMethod, "DELETE");
+    assert.deepEqual(result, { deleted: true });
+  });
 });

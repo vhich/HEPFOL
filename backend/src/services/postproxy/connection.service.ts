@@ -44,12 +44,19 @@ import {
 export class PostproxyServiceError extends Error {
   readonly statusCode: number;
   readonly code: string;
+  readonly details?: Record<string, unknown>;
 
-  constructor(message: string, statusCode = 400, code = "postproxy_error") {
+  constructor(
+    message: string,
+    statusCode = 400,
+    code = "postproxy_error",
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = "PostproxyServiceError";
     this.statusCode = statusCode;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -253,7 +260,8 @@ export function createPostproxyConnectionService(deps?: {
   db?: PostproxyDb;
   postproxy?: PostproxyClient;
   store?: KeyValueStore;
-  policy?: Pick<typeof entitlementPolicy, "assertCanConnectSocialAccount">;
+  policy?: Pick<typeof entitlementPolicy, "assertCanConnectSocialAccount"> &
+    Partial<Pick<typeof entitlementPolicy, "assertCanCreateWorkspace">>;
   billingPolicy?: Pick<
     typeof postproxyBillingPolicy,
     "tripSuspensionOnBillingError"
@@ -274,7 +282,37 @@ export function createPostproxyConnectionService(deps?: {
   async function requireOwnedWorkspace(
     userId: string,
     workspaceId: string,
+    allowedRoles: readonly ("owner" | "admin" | "editor" | "publisher")[] = [
+      "owner",
+      "admin",
+    ],
   ): Promise<WorkspaceRecord> {
+    if (db.getWorkspaceRole) {
+      const role = await db.getWorkspaceRole(userId, workspaceId);
+      if (!role) {
+        throw new PostproxyServiceError(
+          "Workspace not found.",
+          404,
+          "workspace_not_found",
+        );
+      }
+      if (!allowedRoles.includes(role)) {
+        throw new PostproxyServiceError(
+          "You do not have permission to manage this workspace.",
+          403,
+          "insufficient_workspace_role",
+        );
+      }
+      const workspace = await db.getWorkspaceById?.(workspaceId);
+      if (!workspace) {
+        throw new PostproxyServiceError(
+          "Workspace not found.",
+          404,
+          "workspace_not_found",
+        );
+      }
+      return workspace;
+    }
     const workspace = await db.getOwnedWorkspace(userId, workspaceId);
     if (!workspace) {
       throw new PostproxyServiceError(
@@ -347,7 +385,12 @@ export function createPostproxyConnectionService(deps?: {
     userId: string,
     workspaceId: string,
   ): Promise<{ workspace: WorkspaceRecord; profileGroupId: string }> {
-    const workspace = await requireOwnedWorkspace(userId, workspaceId);
+    const workspace = await requireOwnedWorkspace(userId, workspaceId, [
+      "owner",
+      "admin",
+      "editor",
+      "publisher",
+    ]);
 
     if (workspace.postproxy_profile_group_id) {
       return {
@@ -412,6 +455,26 @@ export function createPostproxyConnectionService(deps?: {
 
     if (policy) {
       await policy.assertCanConnectSocialAccount(userId, workspaceId, platform);
+    }
+
+    const { accounts } = await db.listConnectedAccountsWithPlacements(workspaceId);
+    const platformAccount = accounts.find(
+      (account) =>
+        account.platform.toLowerCase() === platform &&
+        account.status !== "disconnected",
+    );
+    if (platformAccount) {
+      throw new PostproxyServiceError(
+        `This workspace already has a ${platform} account (${platformAccount.account_name}). Choose a workspace without a ${platform} account or cancel this connection.`,
+        409,
+        "platform_already_connected",
+        {
+          workspaceId,
+          platform,
+          connectedAccountId: platformAccount.id,
+          connectedAccountName: platformAccount.account_name,
+        },
+      );
     }
 
     const { profileGroupId } = await ensureProfileGroup(userId, workspaceId);
@@ -539,6 +602,7 @@ export function createPostproxyConnectionService(deps?: {
         platform: state.platform,
         workspaceId: state.workspaceId,
         message,
+        errorCode: "missing_profile_id",
       });
       await markOAuthStateCompleted(state.nonce, redirectUrl, store);
 
@@ -562,6 +626,7 @@ export function createPostproxyConnectionService(deps?: {
         platform: state.platform,
         workspaceId: state.workspaceId,
         message,
+        errorCode: "missing_profile_id",
       });
       await markOAuthStateCompleted(state.nonce, redirectUrl, store);
       return {
@@ -600,6 +665,34 @@ export function createPostproxyConnectionService(deps?: {
         ? profile.platform
         : state.platform;
 
+      const platformAccountId = extractPlatformAccountId(profile);
+      for (const candidate of await db.listWorkspacesForUser(state.userId)) {
+        if (candidate.id === workspace.id) continue;
+        const { accounts: existingAccounts } =
+          await db.listConnectedAccountsWithPlacements(candidate.id);
+        const duplicate = existingAccounts.find(
+          (account) =>
+            account.platform === resolvedPlatform &&
+            (account.postproxy_profile_id === profile.id ||
+              (platformAccountId &&
+                account.platform_account_id === platformAccountId)) &&
+            account.status !== "disconnected",
+        );
+        if (duplicate) {
+          const workspaceName = candidate.name?.trim() || "another workspace";
+          throw new PostproxyServiceError(
+            `This ${resolvedPlatform} profile is already connected in ${workspaceName}. Return to that workspace or cancel this connection.`,
+            409,
+            "profile_already_connected",
+            {
+              existingWorkspaceId: candidate.id,
+              existingWorkspaceName: workspaceName,
+              connectedAccountId: duplicate.id,
+            },
+          );
+        }
+      }
+
       const status = normalizeAccountStatus(profile.status);
       const placementSync = await fetchPlacementsIfSupported(
         resolvedPlatform,
@@ -611,9 +704,12 @@ export function createPostproxyConnectionService(deps?: {
           workspace_id: workspace.id,
           platform: resolvedPlatform,
           account_name: extractAccountName(profile, resolvedPlatform),
-          platform_account_id: extractPlatformAccountId(profile),
+          platform_account_id: platformAccountId,
           status,
           postproxy_profile_id: profile.id,
+          avatar_url: profile.avatar_url && /^https:\/\//i.test(profile.avatar_url)
+            ? profile.avatar_url.slice(0, 500)
+            : null,
         },
         placements: placementSync.placements,
         replacePlacements: placementSync.replacePlacements,
@@ -682,6 +778,7 @@ export function createPostproxyConnectionService(deps?: {
         platform: state.platform,
         workspaceId: state.workspaceId,
         message,
+        errorCode,
       });
       await markOAuthStateCompleted(state.nonce, redirectUrl, store);
 
@@ -707,29 +804,30 @@ export function createPostproxyConnectionService(deps?: {
     profileGroupId: string | null;
     accounts: ConnectedAccountWithPlacements[];
   }> {
-    const workspace = await requireOwnedWorkspace(userId, workspaceId);
-
-    const cached = await getCachedWorkspaceAccounts<{
-      workspaceId: string;
-      profileGroupId: string | null;
-      accounts: ConnectedAccountWithPlacements[];
-    }>(workspace.id, store);
-
-    if (cached) {
-      return cached;
+    const workspace = await requireOwnedWorkspace(userId, workspaceId, [
+      "owner",
+      "admin",
+    ]);
+    try {
+      return await syncWorkspaceConnections(userId, workspace.id);
+    } catch (error) {
+      if (!(error instanceof PostproxyApiError)) throw error;
+      console.error("[postproxy:accounts:provider_fallback]", {
+        userId,
+        workspaceId: workspace.id,
+        status: error.status,
+        code: error.code,
+        message: error.message,
+        error,
+      });
+      const { accounts, placements } =
+        await db.listConnectedAccountsWithPlacements(workspace.id);
+      return {
+        workspaceId: workspace.id,
+        profileGroupId: workspace.postproxy_profile_group_id,
+        accounts: groupAccountsWithPlacements(accounts, placements),
+      };
     }
-
-    const { accounts, placements } =
-      await db.listConnectedAccountsWithPlacements(workspace.id);
-
-    const payload = {
-      workspaceId: workspace.id,
-      profileGroupId: workspace.postproxy_profile_group_id,
-      accounts: groupAccountsWithPlacements(accounts, placements),
-    };
-
-    await setCachedWorkspaceAccounts(workspace.id, payload, store);
-    return payload;
   }
 
   /**
@@ -833,6 +931,9 @@ export function createPostproxyConnectionService(deps?: {
           platform_account_id: extractPlatformAccountId(profile),
           status,
           postproxy_profile_id: profile.id,
+          avatar_url: profile.avatar_url && /^https:\/\//i.test(profile.avatar_url)
+            ? profile.avatar_url.slice(0, 500)
+            : null,
         },
         placements: placementSync.placements,
         replacePlacements: placementSync.replacePlacements,
@@ -898,6 +999,8 @@ export function createPostproxyConnectionService(deps?: {
     userId: string,
     name: string,
   ): Promise<WorkspaceRecord> {
+    await (deps?.policy?.assertCanCreateWorkspace ??
+      entitlementPolicy.assertCanCreateWorkspace)(userId);
     return db.createWorkspace(userId, sanitizeString(name, 80, "My Workspace"));
   }
 

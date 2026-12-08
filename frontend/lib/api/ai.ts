@@ -132,7 +132,7 @@ export async function pollAiJob<R>(
 
     if (Date.now() - startedAt >= timeoutMs) {
       throw new Error(
-        "This is taking longer than expected. Check your workspace in a moment.",
+        "This is taking longer than expected. Check your dashboard in a moment.",
       );
     }
 

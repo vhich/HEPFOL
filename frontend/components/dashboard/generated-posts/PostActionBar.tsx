@@ -1,65 +1,91 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
-import { FileText } from "lucide-react";
-
-interface PostActionBarProps {
-  createAnother: boolean;
-  onCreateAnotherChange: (checked: boolean) => void;
-  onSaveDrafts: () => void;
-  isSavingDrafts?: boolean;
-  disabled?: boolean;
-  className?: string;
-}
+import { ArrowRight, CalendarClock, FileText, Send } from "lucide-react";
+import { PostSchedulePicker } from "./PostSchedulePicker";
+import type { PostActionBarProps } from "./types";
 
 export function PostActionBar({
-  createAnother,
-  onCreateAnotherChange,
+  scheduleAt,
+  onScheduleAtChange,
   onSaveDrafts,
-  isSavingDrafts = false,
-  disabled = false,
+  onPublishNow,
+  onSchedule,
+  isSubmitting,
+  disabled,
+  canPublishImmediately,
+  publishDisabledReason,
+  canSchedule,
+  isCustomizingNetworks,
+  onCustomizeEachNetwork,
   className,
 }: PostActionBarProps) {
   return (
-    <div
+    <footer
       className={cn(
-        "flex flex-wrap items-center justify-between gap-4 border-t bg-card px-4 py-3",
+        "flex shrink-0 flex-col gap-3 border-t bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between",
         className,
       )}
     >
-      <div className="flex items-center gap-4">
-        <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-foreground select-none">
-          <Checkbox
-            checked={createAnother}
-            onCheckedChange={(checked) =>
-              onCreateAnotherChange(Boolean(checked))
-            }
-            disabled={disabled || isSavingDrafts}
-            className="size-4 rounded-[4px] border-muted-foreground/50"
-          />
-          <span>Create Another</span>
-        </label>
-
-        <Separator orientation="vertical" className="h-5" />
-
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           onClick={onSaveDrafts}
-          disabled={disabled || isSavingDrafts}
-          className="h-auto px-1 py-0.5 text-sm font-semibold text-foreground hover:bg-transparent hover:text-foreground/80"
+          disabled={disabled || isSubmitting}
+          className="gap-1.5"
         >
-          {isSavingDrafts ? "Saving..." : "Save Drafts"}
+          <FileText className="size-4" />
+          Save draft
         </Button>
+        {isCustomizingNetworks ? (
+          <Button
+            type="button"
+            onClick={onPublishNow}
+            disabled={disabled || isSubmitting || !canPublishImmediately}
+            className="gap-1.5"
+            title={!canPublishImmediately ? publishDisabledReason ?? "Publishing is unavailable right now." : undefined}
+          >
+            <Send className="size-4" />
+            Publish now
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            onClick={onCustomizeEachNetwork}
+            disabled={disabled || isSubmitting}
+            className="gap-1.5"
+          >
+            Customize for each network
+            <ArrowRight className="size-4" />
+          </Button>
+        )}
       </div>
 
-      <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        <FileText className="size-4 shrink-0" aria-hidden />
-        <span>Drafts are saved in this browser. Scheduling and publishing aren’t available yet.</span>
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        <PostSchedulePicker
+          value={scheduleAt}
+          onChange={onScheduleAtChange}
+          disabled={disabled || isSubmitting}
+        />
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={onSchedule}
+          disabled={disabled || isSubmitting || !scheduleAt || !canSchedule}
+          title={!canSchedule ? "Scheduling is not available on your current plan." : undefined}
+          className="gap-1.5"
+        >
+          <CalendarClock className="size-4" />
+          Schedule
+        </Button>
+        {isSubmitting && (
+          <span role="status" className="text-xs text-muted-foreground">
+            Saving…
+          </span>
+        )}
       </div>
-    </div>
+    </footer>
   );
 }

@@ -1,25 +1,23 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
 import type { WorkFlowType } from "@/lib/dashboard_types";
 import { cn } from "@/lib/utils";
 import { useComposerStore } from "@/stores/composer-store";
 import { useGenerationStore } from "@/stores/generation-store";
+import { useSocialAccountStore } from "@/stores/social-account-store";
 import { useUiStore } from "@/stores/ui-store";
 import { useUploadStore } from "@/stores/upload-store";
-import { useWorkspaceStore } from "@/stores/workspace-store";
 import { scrollBarThin } from "@/utils/general_styles";
-import { Eye, EyeOff, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { PostActionBar } from "../generated-posts/PostActionBar";
+import { Eye, EyeOff, LoaderCircle, RefreshCw, X } from "lucide-react";
+import { useCallback, useEffect } from "react";
 import { ConnectChannelsPanel } from "./ConnectChannelsPanel";
-import { CreatePostFlow } from "./CreatePostFlow";
 import { GeneratePostFlow } from "./GeneratePostFlow";
+import { GeneratedContent } from "../generated-posts/GeneratedContent";
 
 const TITLES: Record<Exclude<WorkFlowType, "">, string> = {
   generate_post: "Generate posts from media",
-  create_post: "Create a post",
+  create_post: "Create Post",
   connect_channel: "Connect channels",
 };
 
@@ -29,15 +27,29 @@ export function ComposerModal() {
   const isPostPreview = useUiStore((state) => state.isPostPreview);
   const closeComposer = useUiStore((state) => state.closeComposer);
   const togglePostPreview = useUiStore((state) => state.togglePostPreview);
+  const setPostPreview = useUiStore((state) => state.setPostPreview);
 
   const isGenerated = useComposerStore((state) => state.isGenerated);
   const resetComposer = useComposerStore((state) => state.reset);
+  const initBlankDrafts = useGenerationStore((state) => state.initBlankDrafts);
+  const setGenerated = useComposerStore((state) => state.setGenerated);
   const resetUpload = useUploadStore((state) => state.reset);
   const resetGeneration = useGenerationStore((state) => state.reset);
-  const drafts = useGenerationStore((state) => state.drafts);
-  const savePosts = useWorkspaceStore((state) => state.savePosts);
+  const accounts = useSocialAccountStore((state) => state.accounts);
+  const socialStatus = useSocialAccountStore((state) => state.status);
+  const reloadAccounts = useSocialAccountStore((state) => state.load);
+  const isEditingPosts = isGenerated && workFlow !== "connect_channel";
+  const showPreviewToggle = workFlow === "create_post" && isEditingPosts;
 
-  const [createAnother, setCreateAnother] = useState(false);
+  useEffect(() => {
+    if (!isOpen || workFlow !== "create_post" || isGenerated || socialStatus !== "ready") return;
+    const connectedPlatforms = Array.from(
+      new Set(accounts.filter((account) => account.status === "active").map((account) => account.platform)),
+    );
+    initBlankDrafts(connectedPlatforms);
+    setPostPreview(true);
+    setGenerated(true);
+  }, [isOpen, workFlow, isGenerated, socialStatus, accounts, initBlankDrafts, setGenerated, setPostPreview]);
 
   const handleClose = useCallback(() => {
     resetUpload();
@@ -64,34 +76,6 @@ export function ComposerModal() {
 
   if (!isOpen || !workFlow) return null;
 
-  const handlePersistDrafts = () => {
-    if (drafts.length === 0) return;
-
-    savePosts(
-      drafts.map((draft) => ({
-        channel: draft.channel,
-        label: draft.label,
-        content: draft.content,
-        hook: draft.hook,
-        status: "draft",
-      })),
-    );
-
-    toast.add({
-      type: "success",
-      title: `Saved ${drafts.length} draft${drafts.length > 1 ? "s" : ""}`,
-      description: "Drafts are saved in this browser under Contents.",
-    });
-
-    resetUpload();
-    resetGeneration();
-    resetComposer();
-
-    if (!createAnother) {
-      closeComposer();
-    }
-  };
-
   return (
     <div
       role="dialog"
@@ -102,8 +86,8 @@ export function ComposerModal() {
       <div
         className={cn(
           "flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl",
-          isGenerated
-            ? "h-[90dvh] max-w-6xl"
+          isEditingPosts
+            ? cn("h-[90dvh]", isPostPreview ? "max-w-6xl" : "max-w-4xl")
             : workFlow === "connect_channel"
               ? "max-h-[90dvh] max-w-3xl"
               : "max-h-[90dvh] max-w-4xl",
@@ -112,15 +96,16 @@ export function ComposerModal() {
         {/* Header */}
         <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3 sm:px-6">
           <h2 className="font-heading text-lg font-semibold">
-            {isGenerated ? "Review & edit posts" : TITLES[workFlow]}
+            {isEditingPosts ? "Review & edit posts" : TITLES[workFlow]}
           </h2>
 
           <div className="flex items-center gap-2">
-            {isGenerated && (
+            {showPreviewToggle && (
               <Button
                 type="button"
                 variant={isPostPreview ? "default" : "outline"}
                 size="sm"
+                aria-label={isPostPreview ? "Hide preview" : "Show preview"}
                 onClick={togglePostPreview}
                 className="gap-1.5"
               >
@@ -151,23 +136,28 @@ export function ComposerModal() {
         <div
           className={cn(
             "min-h-0 flex-1",
-            isGenerated ? "flex flex-col overflow-hidden" : "overflow-y-auto",
+            isEditingPosts ? "flex flex-col overflow-hidden" : "overflow-y-auto",
             scrollBarThin,
           )}
         >
-          {workFlow === "connect_channel" && <ConnectChannelsPanel />}
+          {workFlow === "connect_channel" && <ConnectChannelsPanel mode="picker" />}
           {workFlow === "generate_post" && <GeneratePostFlow />}
-          {workFlow === "create_post" && <CreatePostFlow />}
+          {workFlow === "create_post" && isEditingPosts && <GeneratedContent />}
+          {workFlow === "create_post" && !isEditingPosts && (
+            socialStatus === "error" ? (
+              <div role="alert" className="mx-auto grid max-w-md justify-items-center gap-3 p-8 text-center">
+                <p className="text-sm text-muted-foreground">Connected profiles could not be loaded, so the editor is not ready yet.</p>
+                <Button type="button" variant="outline" onClick={() => void reloadAccounts(true)}>
+                  <RefreshCw className="size-4" /> Retry
+                </Button>
+              </div>
+            ) : (
+              <div role="status" aria-busy="true" className="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground">
+                <LoaderCircle className="size-4 animate-spin" /> Preparing the post editor…
+              </div>
+            )
+          )}
         </div>
-
-        {/* Footer action bar when editing generated/manual drafts */}
-        {isGenerated && (
-          <PostActionBar
-            createAnother={createAnother}
-            onCreateAnotherChange={setCreateAnother}
-            onSaveDrafts={handlePersistDrafts}
-          />
-        )}
       </div>
     </div>
   );

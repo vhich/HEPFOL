@@ -70,7 +70,7 @@ export function UserMenu() {
         <DropdownMenuGroup>
           <DropdownMenuItem onClick={() => router.push("/dashboard/home")}>
             <UserRound aria-hidden />
-            Workspace
+            Dashboard
           </DropdownMenuItem>
         </DropdownMenuGroup>
 

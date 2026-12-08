@@ -13,6 +13,7 @@ export type WorkspaceRecord = {
   postproxy_profile_group_id: string | null;
   created_at: string;
   updated_at: string;
+  role?: "owner" | "admin" | "editor" | "publisher";
 };
 
 export type ConnectedAccountRecord = {
@@ -23,6 +24,7 @@ export type ConnectedAccountRecord = {
   platform_account_id: string | null;
   status: ConnectedAccountStatus | string;
   postproxy_profile_id: string;
+  avatar_url?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -36,7 +38,7 @@ export type PlacementRecord = {
   platform: PostproxyPlatform | string;
   name: string;
   external_id: string;
-  avatar_url: string | null;
+  avatar_url?: string | null;
   status: string;
   metadata: Record<string, unknown> | null;
   created_at: string;
@@ -50,6 +52,7 @@ export type UpsertConnectedAccountInput = {
   platform_account_id: string | null;
   status: ConnectedAccountStatus;
   postproxy_profile_id: string;
+  avatar_url?: string | null;
 };
 
 export type UpsertPlacementInput = {
@@ -66,6 +69,11 @@ export type UpsertPlacementInput = {
 export type PostproxyDb = {
   listWorkspacesForUser(userId: string): Promise<WorkspaceRecord[]>;
   createWorkspace(userId: string, name?: string | null): Promise<WorkspaceRecord>;
+  getWorkspaceRole?(
+    userId: string,
+    workspaceId: string,
+  ): Promise<"owner" | "admin" | "editor" | "publisher" | null>;
+  getWorkspaceById?(workspaceId: string): Promise<WorkspaceRecord | null>;
   getOwnedWorkspace(
     userId: string,
     workspaceId: string,
@@ -107,14 +115,82 @@ export function createSupabasePostproxyDb(
 ): PostproxyDb {
   return {
     async listWorkspacesForUser(userId) {
-      const { data, error } = await client
+      const { data: authUser, error: authUserError } =
+        await client.auth.admin.getUserById(userId);
+      if (authUserError) throw authUserError;
+      const email = authUser.user.email?.trim().toLowerCase();
+      if (email) {
+        const now = new Date().toISOString();
+        const { error: claimError } = await client
+          .from("workspace_members")
+          .update({
+            user_id: userId,
+            status: "active",
+            accepted_at: now,
+            updated_at: now,
+          })
+          .eq("email", email)
+          .is("user_id", null)
+          .eq("status", "invited");
+        if (claimError) throw claimError;
+      }
+
+      const { error: activateError } = await client
+        .from("workspace_members")
+        .update({
+          status: "active",
+          accepted_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", userId)
+        .eq("status", "invited");
+      if (activateError) throw activateError;
+
+      const [ownedResult, membershipResult] = await Promise.all([
+        client
         .from("workspaces")
         .select("*")
         .eq("user_id", userId)
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: true }),
+        client
+          .from("workspace_members")
+          .select("workspace_id,role")
+          .eq("user_id", userId)
+          .eq("status", "active")
+          .order("created_at", { ascending: true }),
+      ]);
 
-      if (error) throw error;
-      return (data ?? []) as WorkspaceRecord[];
+      if (ownedResult.error) throw ownedResult.error;
+      if (membershipResult.error) throw membershipResult.error;
+      const owned = (ownedResult.data ?? []).map((workspace) => ({
+        ...(workspace as WorkspaceRecord),
+        role: "owner" as const,
+      }));
+      const ownedIds = new Set(owned.map((workspace) => workspace.id));
+      const sharedIds = (membershipResult.data ?? [])
+        .filter((member) => !ownedIds.has(member.workspace_id))
+        .map((member) => member.workspace_id);
+      if (sharedIds.length === 0) return owned;
+
+      const { data: shared, error: sharedError } = await client
+        .from("workspaces")
+        .select("*")
+        .in("id", sharedIds)
+        .order("created_at", { ascending: true });
+      if (sharedError) throw sharedError;
+      const roleByWorkspace = new Map(
+        (membershipResult.data ?? []).map((member) => [
+          member.workspace_id,
+          member.role as "admin" | "editor" | "publisher",
+        ]),
+      );
+      return [
+        ...owned,
+        ...(shared ?? []).map((workspace) => ({
+          ...(workspace as WorkspaceRecord),
+          role: roleByWorkspace.get(workspace.id),
+        })),
+      ];
     },
 
     async createWorkspace(userId, name) {
@@ -146,6 +222,57 @@ export function createSupabasePostproxyDb(
       return (data as WorkspaceRecord | null) ?? null;
     },
 
+    async getWorkspaceRole(userId, workspaceId) {
+      const { data: workspace, error: workspaceError } = await client
+        .from("workspaces")
+        .select("id,user_id")
+        .eq("id", workspaceId)
+        .maybeSingle();
+      if (workspaceError) throw workspaceError;
+      if (!workspace) return null;
+      if ((workspace as { user_id: string }).user_id === userId) return "owner";
+
+      const { error: activateError } = await client
+        .from("workspace_members")
+        .update({
+          status: "active",
+          accepted_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("workspace_id", workspaceId)
+        .eq("user_id", userId)
+        .eq("status", "invited");
+      if (activateError) throw activateError;
+
+      const { data: member, error: memberError } = await client
+        .from("workspace_members")
+        .select("role")
+        .eq("workspace_id", workspaceId)
+        .eq("user_id", userId)
+        .eq("status", "active")
+        .maybeSingle();
+      if (memberError) throw memberError;
+      if (
+        !member ||
+        !["admin", "editor", "publisher"].includes(
+          (member as { role: string }).role,
+        )
+      ) {
+        return null;
+      }
+      return (member as { role: "admin" | "editor" | "publisher" }).role;
+    },
+
+    async getWorkspaceById(workspaceId) {
+      const { data, error } = await client
+        .from("workspaces")
+        .select("*")
+        .eq("id", workspaceId)
+        .maybeSingle();
+      if (error) throw error;
+      return (data as WorkspaceRecord | null) ?? null;
+    },
+
     async setWorkspaceProfileGroupIdIfNull(userId, workspaceId, profileGroupId) {
       const now = new Date().toISOString();
       const { error: updateError } = await client
@@ -155,12 +282,11 @@ export function createSupabasePostproxyDb(
           updated_at: now,
         })
         .eq("id", workspaceId)
-        .eq("user_id", userId)
         .is("postproxy_profile_group_id", null);
 
       if (updateError) throw updateError;
 
-      return this.getOwnedWorkspace(userId, workspaceId);
+      return this.getWorkspaceById?.(workspaceId) ?? null;
     },
 
     async listConnectedAccountsWithPlacements(workspaceId) {
@@ -246,6 +372,7 @@ export function createSupabasePostproxyDb(
             platform_account_id: account.platform_account_id,
             status: account.status,
             postproxy_profile_id: account.postproxy_profile_id,
+            avatar_url: account.avatar_url ?? null,
             updated_at: now,
           })
           .eq("id", existingAccount.id)
@@ -265,6 +392,7 @@ export function createSupabasePostproxyDb(
             platform_account_id: account.platform_account_id,
             status: account.status,
             postproxy_profile_id: account.postproxy_profile_id,
+            avatar_url: account.avatar_url ?? null,
             created_at: now,
             updated_at: now,
           })

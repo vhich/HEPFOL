@@ -5,6 +5,8 @@ export const ENTITLEMENT_ERROR_CODES = [
   "INSUFFICIENT_CREDITS",
   "CUSTOM_PROMPTS_RESTRICTED",
   "SOCIAL_ACCOUNT_LIMIT_REACHED",
+  "WORKSPACE_LIMIT_REACHED",
+  "WORKSPACE_LIMIT_UNAVAILABLE",
   "SCHEDULING_NOT_ALLOWED",
   "SUBSCRIPTION_INACTIVE",
   "POSTPROXY_BILLING_SUSPENDED",
@@ -35,6 +37,7 @@ export const userEntitlementResponseSchema = z.object({
   addonCreditsBalance: z.number().int().nonnegative(),
   totalAvailableCredits: z.number().int().nonnegative(),
   maxSocialAccounts: z.number().int().positive(),
+  maxWorkspaces: z.number().int().positive(),
   connectedAccountsCount: z.number().int().nonnegative(),
   remainingSocialAccountSlots: z.number().int().nonnegative(),
   features: z.object({

@@ -8,22 +8,26 @@ type SidebarNavLinkProps = {
   item: SidebarNavItem;
   isActive: boolean;
   isCollapsed: boolean;
+  onNavigate?: () => void;
 };
 
 export function SidebarNavLink({
   item,
   isActive,
   isCollapsed,
+  onNavigate,
 }: SidebarNavLinkProps) {
   const Icon = item.icon;
 
   return (
     <Link
       href={item.href}
+      onClick={onNavigate}
       aria-current={isActive ? "page" : undefined}
-      title={isCollapsed ? item.label : undefined}
+      aria-label={item.label}
+      title={item.label}
       className={cn(
-        "group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium transition-colors",
+        "group relative flex items-center gap-3 rounded-xs px-2 py-1.5 text-sm font-medium transition-colors",
         "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
         isActive && "bg-sidebar-accent text-sidebar-accent-foreground",
         isCollapsed && "lg:justify-center lg:px-0",

@@ -1,19 +1,19 @@
 import type { LucideIcon } from "lucide-react";
-import { FileText, LayoutDashboard, SquareText } from "lucide-react";
+import { FileText, LayoutDashboard, Share2, SquareText } from "lucide-react";
 
 export type SidebarNavItem = {
-  id: "home" | "contents" | "drafts";
+  id: "home" | "contents" | "drafts" | "channels";
   label: string;
   description: string;
   href: string;
   icon: LucideIcon;
 };
 
-/** The three workspace sections rendered by the sidebar and topbar breadcrumbs. */
+/** Main dashboard destinations used by the sidebar and breadcrumbs. */
 export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
   {
     id: "home",
-    label: "Create",
+    label: "Home",
     description: "Repurpose new media",
     href: "/dashboard/home",
     icon: LayoutDashboard,
@@ -28,9 +28,16 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
   {
     id: "drafts",
     label: "Drafts",
-    description: "Saved in this browser",
+    description: "Scheduled posts and drafts",
     href: "/dashboard/schedules",
     icon: FileText,
+  },
+  {
+    id: "channels",
+    label: "Channels",
+    description: "Connect and manage social profiles",
+    href: "/dashboard/channels",
+    icon: Share2,
   },
 ];
 

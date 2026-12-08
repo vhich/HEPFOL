@@ -94,7 +94,7 @@ async function getAccessToken(): Promise<string> {
 }
 
 type ApiRequestOptions = {
-  method?: "GET" | "POST" | "DELETE";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: BodyInit | null;
   signal?: AbortSignal;
   /** Set to `false` for public endpoints. Defaults to `true`. */

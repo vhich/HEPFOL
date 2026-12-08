@@ -48,10 +48,14 @@ function createMemoryEntitlementRepo(
     platform: string;
     status: string;
   }> = [],
+  initialWorkspaceCounts: Record<string, number> = {},
 ): UserEntitlementRepo {
   const users = new Map(initialUsers.map((u) => [u.id, { ...u }]));
 
   return {
+    async countOwnedWorkspaces(userId) {
+      return initialWorkspaceCounts[userId] ?? 0;
+    },
     async getUserBillingProfile(userId) {
       const u = users.get(userId);
       return u ? { ...u } : null;
@@ -163,7 +167,7 @@ describe("Plan normalization & model routing", () => {
 });
 
 describe("Entitlement policies & feature gates", () => {
-  it("enforces Free Trial gates: 0-credit stop, custom prompts blocked, scheduling blocked, 1 social account across workspaces", async () => {
+  it("enforces Free Trial gates: 0-credit stop, custom prompts blocked, scheduling blocked, 2 social accounts across workspaces", async () => {
     const userId = crypto.randomUUID();
     const ws1 = crypto.randomUUID();
     const ws2 = crypto.randomUUID();
@@ -181,7 +185,10 @@ describe("Entitlement policies & feature gates", () => {
           hasAddonCreditsColumn: false,
         },
       ],
-      [{ userId, workspaceId: ws1, platform: "twitter", status: "active" }],
+      [
+        { userId, workspaceId: ws1, platform: "twitter", status: "active" },
+        { userId, workspaceId: ws1, platform: "instagram", status: "active" },
+      ],
     );
 
     const billingPolicy = createPostproxyBillingPolicy({
@@ -208,7 +215,7 @@ describe("Entitlement policies & feature gates", () => {
         err instanceof EntitlementError && err.code === "SCHEDULING_NOT_ALLOWED",
     );
 
-    // Connecting a 2nd account in a DIFFERENT workspace is blocked at cap 1.
+    // Connecting a 3rd account in a different workspace is blocked at cap 2.
     await assert.rejects(
       () => policy.assertCanConnectSocialAccount(userId, ws2, "linkedin"),
       (err: unknown) =>
@@ -284,6 +291,44 @@ describe("Entitlement policies & feature gates", () => {
         err instanceof EntitlementError &&
         err.code === "POSTPROXY_BILLING_SUSPENDED",
     );
+  });
+
+  it("limits workspace creation by plan while preserving paid workspace quotas", async () => {
+    const freeUserId = crypto.randomUUID();
+    const starterUserId = crypto.randomUUID();
+    const repo = createMemoryEntitlementRepo(
+      [
+        {
+          id: freeUserId,
+          email: null,
+          tier: "free_trial",
+          isMalformedTier: false,
+          subscriptionStatus: "active",
+          creditsBalance: 3,
+          addonCreditsBalance: 0,
+        },
+        {
+          id: starterUserId,
+          email: null,
+          tier: "starter",
+          isMalformedTier: false,
+          subscriptionStatus: "active",
+          creditsBalance: 15,
+          addonCreditsBalance: 0,
+        },
+      ],
+      [],
+      { [freeUserId]: 1, [starterUserId]: 1 },
+    );
+    const policy = createEntitlementPolicy({ repo });
+
+    await assert.rejects(
+      () => policy.assertCanCreateWorkspace(freeUserId),
+      (error: unknown) =>
+        error instanceof EntitlementError &&
+        error.code === "WORKSPACE_LIMIT_REACHED",
+    );
+    await policy.assertCanCreateWorkspace(starterUserId);
   });
 });
 

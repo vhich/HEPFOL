@@ -27,7 +27,7 @@ const server = Fastify({
 await server.register(cors, {
   origin: env.corsOrigins,
   credentials: true,
-  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 });
 
 await server.register(multipart, {

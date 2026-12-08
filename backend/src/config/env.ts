@@ -47,6 +47,7 @@ const envSchema = z.object({
     .refine(isValidHttpUrl, "POSTPROXY_API_BASE_URL must be an HTTP/HTTPS URL")
     .default("https://api.postproxy.dev"),
   POSTPROXY_STATE_SECRET: z.string().optional(),
+  POSTPROXY_WEBHOOK_SECRET: z.string().optional(),
   ENABLE_PRO_PLAN: z
     .enum(["true", "false"])
     .optional()
@@ -143,6 +144,7 @@ export const env = {
   postproxyApiKey: parsed.data.POSTPROXY_API_KEY,
   postproxyApiBaseUrl: parsed.data.POSTPROXY_API_BASE_URL.replace(/\/+$/, ""),
   postproxyStateSecret,
+  postproxyWebhookSecret: parsed.data.POSTPROXY_WEBHOOK_SECRET?.trim() || null,
   enableProPlan: parsed.data.ENABLE_PRO_PLAN ?? false,
   postproxyBillingActive: parsed.data.POSTPROXY_BILLING_ACTIVE ?? true,
   appUrl,

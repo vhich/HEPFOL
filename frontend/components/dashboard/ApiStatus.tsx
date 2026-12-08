@@ -7,22 +7,17 @@ import { useEffect, useState } from "react";
 type ApiHealth = "checking" | "online" | "offline";
 
 const HEALTH_CHECK_INTERVAL_MS = 60_000;
-
-const COPY: Record<ApiHealth, string> = {
+const HEALTH_LABELS: Record<ApiHealth, string> = {
   checking: "Checking API",
   online: "API online",
   offline: "API unreachable",
 };
 
-/**
- * Live backend indicator. Pings the Fastify `/health` endpoint (no auth) so the
- * header reflects a real state instead of a hardcoded "active" badge.
- */
-export function WorkspaceStatus() {
+export function ApiStatus() {
   const [health, setHealth] = useState<ApiHealth>("checking");
 
   useEffect(() => {
-    let isSubscribed = true;
+    let active = true;
     const controller = new AbortController();
 
     const check = async () => {
@@ -31,34 +26,29 @@ export function WorkspaceStatus() {
           signal: controller.signal,
           cache: "no-store",
         });
-
-        if (isSubscribed) setHealth(response.ok ? "online" : "offline");
+        if (active) setHealth(response.ok ? "online" : "offline");
       } catch {
-        if (isSubscribed) setHealth("offline");
+        if (active) setHealth("offline");
       }
     };
 
     void check();
-    const timer = setInterval(check, HEALTH_CHECK_INTERVAL_MS);
-
+    const timer = window.setInterval(() => void check(), HEALTH_CHECK_INTERVAL_MS);
     return () => {
-      isSubscribed = false;
+      active = false;
       controller.abort();
-      clearInterval(timer);
+      window.clearInterval(timer);
     };
   }, []);
 
   return (
     <span
-      title={COPY[health]}
+      title={HEALTH_LABELS[health]}
       className={cn(
         "hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-medium md:inline-flex",
-        health === "online" &&
-          "border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-        health === "offline" &&
-          "border-destructive/25 bg-destructive/10 text-destructive",
-        health === "checking" &&
-          "border-border/70 bg-muted/60 text-muted-foreground",
+        health === "online" && "border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+        health === "offline" && "border-destructive/25 bg-destructive/10 text-destructive",
+        health === "checking" && "border-border/70 bg-muted/60 text-muted-foreground",
       )}
     >
       <span
@@ -70,7 +60,7 @@ export function WorkspaceStatus() {
           health === "checking" && "animate-pulse bg-muted-foreground",
         )}
       />
-      <span className="max-w-40 truncate">{COPY[health]}</span>
+      <span className="max-w-40 truncate">{HEALTH_LABELS[health]}</span>
     </span>
   );
 }

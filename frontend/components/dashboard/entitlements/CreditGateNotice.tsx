@@ -46,7 +46,7 @@ export function CreditGateNotice({ compact = false }: { compact?: boolean }) {
   const { totalAvailableCredits, trialMessage, displayName } = entitlements;
   if (totalAvailableCredits > 0) {
     return (
-      <section className="space-y-2 rounded-xl border border-border bg-card px-3 py-2.5 text-sm">
+      <section id="credit-options" className="space-y-2 rounded-xl border border-border bg-card px-3 py-2.5 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-2 font-medium">
             <Sparkles className="size-4 text-primary" aria-hidden />
@@ -67,7 +67,7 @@ export function CreditGateNotice({ compact = false }: { compact?: boolean }) {
               <ul className="space-y-1">
                 {entitlements.availablePlans.map((plan) => (
                   <li key={plan.tier}>
-                    {plan.displayName} · ${plan.priceUsdMonthly}/month · {plan.monthlyCredits} credits · {plan.maxSocialAccounts} accounts
+                    {plan.displayName} · ${plan.priceUsdMonthly}/month · {plan.monthlyCredits} credits · {plan.maxSocialAccounts} channels
                   </li>
                 ))}
                 {entitlements.creditPacks.map((pack) => (
@@ -89,7 +89,7 @@ export function CreditGateNotice({ compact = false }: { compact?: boolean }) {
   }
 
   return (
-    <section className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 text-sm">
+    <section id="credit-options" className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 text-sm">
       <div className="flex items-start gap-2">
         <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
         <div>
@@ -108,7 +108,7 @@ export function CreditGateNotice({ compact = false }: { compact?: boolean }) {
               <ul className="mt-1 space-y-1">
                 {entitlements.availablePlans.map((plan) => (
                   <li key={plan.tier}>
-                    {plan.displayName} · ${plan.priceUsdMonthly}/month · {plan.monthlyCredits} credits · up to {plan.maxSocialAccounts} accounts
+                    {plan.displayName} · ${plan.priceUsdMonthly}/month · {plan.monthlyCredits} credits · up to {plan.maxSocialAccounts} channels
                   </li>
                 ))}
               </ul>

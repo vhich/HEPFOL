@@ -15,6 +15,8 @@ export type PreviewPost = {
   label: string;
   format?: PostFormat;
   hookOverlay?: string;
+  accountName?: string;
+  avatarUrl?: string | null;
 };
 
 export type PostPreviewProps = {

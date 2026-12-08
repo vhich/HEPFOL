@@ -49,7 +49,8 @@ type GenerationStore = {
   activeChannel: SocialChannel | null;
 
   runGeneration: (input: RunGenerationInput) => Promise<boolean>;
-  initManualDrafts: (channels: SocialChannel[], initialContent?: string) => void;
+  initBlankDrafts: (channels: SocialChannel[]) => void;
+  ensureDraft: (channel: SocialChannel, initialContent?: string) => void;
   updateDraftContent: (id: string, content: string) => void;
   updateDraftHook: (id: string, hook: string) => void;
   setActiveChannel: (channel: SocialChannel) => void;
@@ -221,7 +222,7 @@ export const useGenerationStore = create<GenerationStore>((set, get) => ({
     }
   },
 
-  initManualDrafts: (channels, initialContent = "") => {
+  initBlankDrafts: (channels) => {
     activeController?.abort();
     activeController = null;
 
@@ -233,7 +234,7 @@ export const useGenerationStore = create<GenerationStore>((set, get) => ({
       channel,
       label: channelLabel(channel),
       hook: "",
-      content: initialContent.trim(),
+      content: "",
       hashtags: [],
       maxCharacters: CHANNELS_BY_ID[channel]?.maxCharacters ?? 2200,
     }));
@@ -242,12 +243,27 @@ export const useGenerationStore = create<GenerationStore>((set, get) => ({
       phase: "completed",
       progressMessage: "Drafts ready to edit.",
       error: null,
-      transcript: initialContent.trim() || null,
+      transcript: null,
       transcriptLanguage: null,
       drafts,
       activeChannel: drafts[0]?.channel ?? null,
     });
   },
+
+  ensureDraft: (channel, initialContent = "") =>
+    set((state) => {
+      if (state.drafts.some((draft) => draft.channel === channel)) return state;
+      const draft: PostDraft = {
+        id: `${channel}-${Date.now()}`,
+        channel,
+        label: channelLabel(channel),
+        hook: "",
+        content: initialContent,
+        hashtags: [],
+        maxCharacters: CHANNELS_BY_ID[channel]?.maxCharacters ?? 2200,
+      };
+      return { drafts: [...state.drafts, draft] };
+    }),
 
   updateDraftContent: (id, content) =>
     set((state) => ({

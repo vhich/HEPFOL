@@ -1,8 +1,12 @@
 import { apiRequest, toJsonBody } from "./client";
-import type { ConnectedSocialAccount, SocialChannel, WorkspaceRecord } from "./types";
+import type { ConnectedSocialAccount, SocialChannel, WorkspaceContext } from "./types";
 
-export async function getWorkspaces(): Promise<{ success: true; workspaces: WorkspaceRecord[] }> {
-  return apiRequest<{ success: true; workspaces: WorkspaceRecord[] }>("/api/workspaces");
+export async function getDefaultWorkspaceId(): Promise<string | null> {
+  const { workspaces } = await apiRequest<{
+    success: true;
+    workspaces: WorkspaceContext[];
+  }>("/api/workspaces");
+  return workspaces[0]?.id ?? null;
 }
 
 export async function getConnectedSocialAccounts(

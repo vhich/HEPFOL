@@ -146,10 +146,14 @@ export function buildFrontendRedirectUrl(params: {
   platform?: PostproxyPlatform | string;
   workspaceId?: string;
   message: string;
+  errorCode?: string;
 }): string {
   const target = new URL(params.returnPath, params.returnOrigin);
   target.searchParams.set("postproxy_status", params.status);
   target.searchParams.set("postproxy_message", params.message);
+  if (params.errorCode) {
+    target.searchParams.set("postproxy_error_code", params.errorCode);
+  }
   if (params.platform) {
     target.searchParams.set("platform", params.platform);
   }

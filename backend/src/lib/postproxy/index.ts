@@ -15,6 +15,7 @@ export {
   type ConnectedAccountStatus,
   type InitializeConnectionInput,
   type InstagramOnboardingMode,
+  type PlacementDestinationType,
   type PlatformCapabilities,
   type PostproxyClientConfig,
   type PostproxyInitializeConnectionResponse,

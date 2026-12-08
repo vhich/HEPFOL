@@ -1,15 +1,14 @@
 "use client";
 
 import type { PostPreviewProps } from "@/lib/types/preview";
+import { ChannelAvatar } from "../../channels/ChannelAvatar";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { useState } from "react";
-import { FaLinkedin } from "react-icons/fa6";
 
-type Props = PostPreviewProps;
-
-export function LinkedInPost({ content, media = [], firstComment }: Props) {
+export function LinkedInPost({ post, content, media = [], firstComment }: PostPreviewProps) {
   const hasMedia = media.length > 0;
+  const accountName = post.accountName ?? "Your Name";
   const [activeIndex, setActiveIndex] = useState(0);
 
   // LinkedIn-style multi-image layouts
@@ -210,11 +209,9 @@ export function LinkedInPost({ content, media = [], firstComment }: Props) {
       <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
         {/* Header */}
         <div className="flex items-center gap-3 p-4">
-          <div className="flex size-12 items-center justify-center rounded-full bg-[#0A66C2]/10">
-            <FaLinkedin className="size-6 text-[#0A66C2]" />
-          </div>
+          <ChannelAvatar platform="linkedin" label={accountName} src={post.avatarUrl} size="lg" />
           <div>
-            <p className="text-sm font-semibold">Your Name</p>
+            <p className="text-sm font-semibold">{accountName}</p>
             <p className="text-xs text-muted-foreground">Creator · 1h</p>
           </div>
         </div>
@@ -235,7 +232,7 @@ export function LinkedInPost({ content, media = [], firstComment }: Props) {
         {/* First Comment */}
         {firstComment && (
           <div className="border-t px-4 py-3 text-sm">
-            <span className="font-semibold">Your Name</span> {firstComment}
+            <span className="font-semibold">{accountName}</span> {firstComment}
           </div>
         )}
       </div>

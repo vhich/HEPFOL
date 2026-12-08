@@ -2,19 +2,19 @@
 "use client";
 
 import type { PostPreviewProps } from "@/lib/types/preview";
+import { ChannelAvatar } from "../../channels/ChannelAvatar";
 import { Bookmark, Heart, MessageCircle, Send } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
-
-type Props = PostPreviewProps;
 
 export function InstagramPost({
   post,
   content,
   media = [],
   firstComment,
-}: Props) {
+}: PostPreviewProps) {
   const format = post.format ?? "post";
+  const accountName = post.accountName ?? "yourbrand";
   const hasMedia = media.length > 0;
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -50,7 +50,10 @@ export function InstagramPost({
           )}
 
           <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-4 pt-16">
-            <p className="text-sm font-semibold text-white">yourbrand</p>
+            <div className="mb-2 flex items-center gap-2">
+              <ChannelAvatar platform="instagram" label={accountName} src={post.avatarUrl} size="sm" />
+              <p className="text-sm font-semibold text-white">{accountName}</p>
+            </div>
             <p className="mt-1 line-clamp-2 text-sm text-white/90">{content}</p>
           </div>
         </div>
@@ -62,9 +65,9 @@ export function InstagramPost({
   return (
     <div className="mx-auto w-full max-w-[420px] overflow-hidden rounded-xl border bg-card shadow-sm">
       <div className="flex items-center gap-3 p-3">
-        <div className="size-9 rounded-full bg-muted" />
+        <ChannelAvatar platform="instagram" label={accountName} src={post.avatarUrl} size="lg" />
         <div>
-          <p className="text-sm font-semibold">yourbrand</p>
+          <p className="text-sm font-semibold">{accountName}</p>
           <p className="text-xs text-muted-foreground">Original audio</p>
         </div>
       </div>
@@ -132,13 +135,13 @@ export function InstagramPost({
         <p className="mt-3 text-sm font-semibold">0 likes</p>
 
         <p className="mt-2 whitespace-pre-wrap text-sm leading-6">
-          <span className="mr-2 font-semibold">yourbrand</span>
+          <span className="mr-2 font-semibold">{accountName}</span>
           {content}
         </p>
 
         {firstComment && (
           <p className="mt-2 text-sm text-muted-foreground">
-            <span className="font-semibold text-foreground">yourbrand</span>{" "}
+            <span className="font-semibold text-foreground">{accountName}</span>{" "}
             {firstComment}
           </p>
         )}

@@ -31,6 +31,7 @@ export type PlanDefinition = {
   monthlyCredits: number;
   oneTimeTrialCredits: number;
   maxSocialAccounts: number;
+  maxWorkspaces: number;
   features: {
     canGeneratePosts: boolean;
     canChooseToneAndLanguage: boolean;
@@ -50,7 +51,8 @@ export const PLAN_CATALOG: Record<PlanTier, PlanDefinition> = {
     priceUsdMonthly: 0,
     monthlyCredits: 0, // One-time 3 credits; never resets.
     oneTimeTrialCredits: 3,
-    maxSocialAccounts: 1, // Enforced across all workspaces owned by the user.
+    maxSocialAccounts: 2, // Enforced across all workspaces owned by the user.
+    maxWorkspaces: 1,
     features: {
       canGeneratePosts: true,
       canChooseToneAndLanguage: true,
@@ -68,6 +70,7 @@ export const PLAN_CATALOG: Record<PlanTier, PlanDefinition> = {
     monthlyCredits: 15,
     oneTimeTrialCredits: 0,
     maxSocialAccounts: 3,
+    maxWorkspaces: 2,
     features: {
       canGeneratePosts: true,
       canChooseToneAndLanguage: true,
@@ -85,6 +88,7 @@ export const PLAN_CATALOG: Record<PlanTier, PlanDefinition> = {
     monthlyCredits: 40,
     oneTimeTrialCredits: 0,
     maxSocialAccounts: 5,
+    maxWorkspaces: 3,
     features: {
       canGeneratePosts: true,
       canChooseToneAndLanguage: true,
@@ -102,6 +106,7 @@ export const PLAN_CATALOG: Record<PlanTier, PlanDefinition> = {
     monthlyCredits: 100,
     oneTimeTrialCredits: 0,
     maxSocialAccounts: 10,
+    maxWorkspaces: 10,
     features: {
       canGeneratePosts: true,
       canChooseToneAndLanguage: true,

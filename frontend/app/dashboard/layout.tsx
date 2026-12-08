@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import "../globals.css";
 
 export const metadata: Metadata = {
-  title: "Workspace — Hepfol",
+  title: "Hepfol — Dashboard",
   description: "Repurpose one recording into platform-native posts.",
 };
 

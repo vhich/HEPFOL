@@ -1,23 +1,23 @@
 "use client";
 
 import type { PostPreviewProps } from "@/lib/types/preview";
+import { ChannelAvatar } from "../../channels/ChannelAvatar";
 import { Bookmark, Heart, MessageCircle, Repeat2, Send } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 
-type Props = PostPreviewProps;
-
-export function ThreadsPost({ content, media = [], firstComment }: Props) {
+export function ThreadsPost({ post, content, media = [], firstComment }: PostPreviewProps) {
   const hasMedia = media.length > 0;
+  const accountName = post.accountName ?? "yourbrand";
   const [activeIndex, setActiveIndex] = useState(0);
 
   return (
     <div className="mx-auto w-full max-w-[420px] rounded-xl border bg-card p-4 shadow-sm">
       <div className="flex gap-3">
-        <div className="size-10 shrink-0 rounded-full bg-muted" />
+        <ChannelAvatar platform="threads" label={accountName} src={post.avatarUrl} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold">yourbrand</span>
+            <span className="text-sm font-semibold">{accountName}</span>
             <span className="text-sm text-muted-foreground">· 1h</span>
           </div>
 
@@ -85,7 +85,7 @@ export function ThreadsPost({ content, media = [], firstComment }: Props) {
 
           {firstComment && (
             <p className="mt-3 text-sm text-muted-foreground">
-              <span className="font-semibold text-foreground">yourbrand</span>{" "}
+              <span className="font-semibold text-foreground">{accountName}</span>{" "}
               {firstComment}
             </p>
           )}

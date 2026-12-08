@@ -4,9 +4,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useEntitlementStore } from "@/stores/entitlement-store";
-import { Sparkles } from "lucide-react";
 
-/** Compact workspace account summary pinned to the bottom of the sidebar. */
+/** Compact account summary pinned to the bottom of the sidebar. */
 export function SidebarAccountCard({ isCollapsed }: { isCollapsed: boolean }) {
   const user = useAuthStore((state) => state.user);
   const entitlements = useEntitlementStore((state) => state.entitlements);
@@ -16,7 +15,7 @@ export function SidebarAccountCard({ isCollapsed }: { isCollapsed: boolean }) {
   return (
     <div
       className={cn(
-        "flex items-center gap-2.5 rounded-xl px-2 py-2",
+        "flex min-w-0 items-center gap-2.5 rounded-xl px-2",
         isCollapsed && "lg:justify-center lg:px-0",
       )}
     >
@@ -30,16 +29,15 @@ export function SidebarAccountCard({ isCollapsed }: { isCollapsed: boolean }) {
           {user?.fullName ?? "Hepfol user"}
         </p>
         <p className="flex items-center gap-1 truncate text-[0.7rem] text-muted-foreground">
-          <Sparkles className="size-3 text-primary" aria-hidden />
           {entitlements?.displayName ?? "Plan details loading"}
         </p>
-        <p className="truncate text-[0.68rem] text-muted-foreground">
+        {/* <p className="truncate text-[0.68rem] text-muted-foreground">
           {entitlementStatus === "ready" && entitlements
             ? `${entitlements.totalAvailableCredits} credits remaining`
             : entitlementStatus === "error"
               ? "Plan details unavailable"
               : "Loading balance…"}
-        </p>
+        </p> */}
         {entitlementStatus === "error" && (
           <button
             type="button"

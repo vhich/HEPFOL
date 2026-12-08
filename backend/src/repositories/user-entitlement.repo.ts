@@ -28,6 +28,7 @@ export type CreditReservationResult = {
 
 export type UserEntitlementRepo = {
   getUserBillingProfile(userId: string): Promise<UserBillingProfile | null>;
+  countOwnedWorkspaces?(userId: string): Promise<number>;
   countUserSocialAccounts(
     userId: string,
     workspaceId?: string,
@@ -72,6 +73,15 @@ export function createSupabaseUserEntitlementRepo(
   client: SupabaseClient = supabase,
 ): UserEntitlementRepo {
   return {
+    async countOwnedWorkspaces(userId) {
+      const { count, error } = await client
+        .from("workspaces")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId);
+      if (error) throw error;
+      return count ?? 0;
+    },
+
     async getUserBillingProfile(userId) {
       const { data, error } = await client
         .from("users")

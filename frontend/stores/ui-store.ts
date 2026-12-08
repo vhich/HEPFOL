@@ -9,7 +9,7 @@ type UiStore = {
   isMobileSidebarOpen: boolean;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
-  openMobileSidebar: () => void;
+  toggleMobileSidebar: () => void;
   closeMobileSidebar: () => void;
 
   /* Composer modal */
@@ -30,8 +30,8 @@ export const useUiStore = create<UiStore>((set) => ({
     set((state) => ({ isSidebarCollapsed: !state.isSidebarCollapsed })),
 
   setSidebarCollapsed: (collapsed) => set({ isSidebarCollapsed: collapsed }),
-
-  openMobileSidebar: () => set({ isMobileSidebarOpen: true }),
+  toggleMobileSidebar: () =>
+    set((state) => ({ isMobileSidebarOpen: !state.isMobileSidebarOpen })),
   closeMobileSidebar: () => set({ isMobileSidebarOpen: false }),
 
   isComposerOpen: false,

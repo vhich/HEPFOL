@@ -33,6 +33,20 @@ export function createEntitlementPolicy(deps?: {
   const repo = deps?.repo ?? createSupabaseUserEntitlementRepo();
   const billingPolicy = deps?.billingPolicy ?? postproxyBillingPolicy;
 
+  function assertSubscriptionUsable(profile: UserBillingProfile): void {
+    if (["past_due", "canceled", "expired"].includes(profile.subscriptionStatus)) {
+      throw new EntitlementError({
+        message: "Your subscription is inactive. Update your payment method to continue using paid features.",
+        statusCode: 402,
+        code: "SUBSCRIPTION_INACTIVE",
+        details: {
+          tier: profile.tier,
+          subscriptionStatus: profile.subscriptionStatus,
+        },
+      });
+    }
+  }
+
   async function loadUserEntitlementSnapshot(
     userId: string,
   ): Promise<UserEntitlementSnapshot> {
@@ -80,6 +94,7 @@ export function createEntitlementPolicy(deps?: {
       priceUsdMonthly: PLAN_CATALOG[t].priceUsdMonthly,
       monthlyCredits: PLAN_CATALOG[t].monthlyCredits,
       maxSocialAccounts: PLAN_CATALOG[t].maxSocialAccounts,
+      maxWorkspaces: PLAN_CATALOG[t].maxWorkspaces,
     }));
 
     return {
@@ -91,6 +106,7 @@ export function createEntitlementPolicy(deps?: {
       addonCreditsBalance: profile.addonCreditsBalance,
       totalAvailableCredits,
       maxSocialAccounts: plan.maxSocialAccounts,
+      maxWorkspaces: plan.maxWorkspaces,
       connectedAccountsCount: accountStats.totalCount,
       remainingSocialAccountSlots,
       features: { ...plan.features },
@@ -110,6 +126,8 @@ export function createEntitlementPolicy(deps?: {
         code: "USER_PROFILE_NOT_FOUND",
       });
     }
+
+    assertSubscriptionUsable(profile);
 
     const totalCredits = profile.creditsBalance + profile.addonCreditsBalance;
     if (totalCredits < 1) {
@@ -137,6 +155,8 @@ export function createEntitlementPolicy(deps?: {
         code: "USER_PROFILE_NOT_FOUND",
       });
     }
+
+    assertSubscriptionUsable(profile);
 
     const plan = getPlanDefinition(profile.tier);
     const totalCredits = profile.creditsBalance + profile.addonCreditsBalance;
@@ -184,6 +204,8 @@ export function createEntitlementPolicy(deps?: {
       });
     }
 
+    assertSubscriptionUsable(profile);
+
     const plan = getPlanDefinition(profile.tier);
     const { totalCount, hasExistingSlotInWorkspace } =
       await repo.countUserSocialAccounts(userId, workspaceId, platform);
@@ -215,6 +237,8 @@ export function createEntitlementPolicy(deps?: {
       });
     }
 
+    assertSubscriptionUsable(profile);
+
     const plan = getPlanDefinition(profile.tier);
     if (!plan.features.canSchedulePublish) {
       throw new EntitlementError({
@@ -225,6 +249,41 @@ export function createEntitlementPolicy(deps?: {
         details: { tier: profile.tier },
       });
     }
+  }
+
+  async function assertCanCreateWorkspace(userId: string): Promise<void> {
+    const profile = await repo.getUserBillingProfile(userId);
+    if (!profile) {
+      throw new EntitlementError({
+        message: "Account billing profile could not be loaded.",
+        statusCode: 403,
+        code: "USER_PROFILE_NOT_FOUND",
+      });
+    }
+    const plan = getPlanDefinition(profile.tier);
+    const workspaceCount = await repo.countOwnedWorkspaces?.(userId);
+    if (workspaceCount === undefined) {
+      throw new EntitlementError({
+        message: "Workspace limits could not be verified. Please try again.",
+        statusCode: 503,
+        code: "WORKSPACE_LIMIT_UNAVAILABLE",
+      });
+    }
+    if (workspaceCount < plan.maxWorkspaces) return;
+
+    throw new EntitlementError({
+      message:
+        profile.tier === "free_trial"
+          ? "Your Free Trial includes one default workspace. Upgrade to a paid plan to create another workspace."
+          : `Your ${plan.displayName} plan allows up to ${plan.maxWorkspaces} workspaces. Upgrade to create more.`,
+      statusCode: 403,
+      code: "WORKSPACE_LIMIT_REACHED",
+      details: {
+        tier: profile.tier,
+        maxWorkspaces: plan.maxWorkspaces,
+        workspaceCount,
+      },
+    });
   }
 
   function assertPlanAvailableForRollout(targetTier: PlanTier): void {
@@ -245,6 +304,7 @@ export function createEntitlementPolicy(deps?: {
     assertCanGenerate,
     assertCanConnectSocialAccount,
     assertCanScheduleOrPublish,
+    assertCanCreateWorkspace,
     assertPlanAvailableForRollout,
   };
 }

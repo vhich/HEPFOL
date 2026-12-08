@@ -3,17 +3,17 @@
 import { getErrorMessage } from "@/lib/api/client";
 import {
   disconnectSocialAccount,
+  getDefaultWorkspaceId,
   getConnectedSocialAccounts,
-  getWorkspaces,
   syncConnectedSocialAccounts,
 } from "@/lib/api/social-accounts";
-import type { ConnectedSocialAccount, WorkspaceRecord } from "@/lib/api/types";
+import type { ConnectedSocialAccount } from "@/lib/api/types";
 import { create } from "zustand";
 
 let requestSequence = 0;
 
 type SocialAccountState = {
-  workspace: WorkspaceRecord | null;
+  workspaceId: string | null;
   accounts: ConnectedSocialAccount[];
   status: "idle" | "loading" | "ready" | "error";
   error: string | null;
@@ -24,7 +24,7 @@ type SocialAccountState = {
 };
 
 export const useSocialAccountStore = create<SocialAccountState>((set, get) => ({
-  workspace: null,
+  workspaceId: null,
   accounts: [],
   status: "idle",
   error: null,
@@ -34,17 +34,26 @@ export const useSocialAccountStore = create<SocialAccountState>((set, get) => ({
     set({ status: "loading", error: null });
     const sequence = ++requestSequence;
     try {
-      const { workspaces } = await getWorkspaces();
-      const workspace = workspaces[0] ?? null;
-      if (!workspace) {
+      const workspaceId = await getDefaultWorkspaceId();
+      if (!workspaceId) {
         if (sequence === requestSequence) {
-          set({ workspace: null, accounts: [], status: "ready", error: null });
+          set({
+            workspaceId: null,
+            accounts: [],
+            status: "error",
+            error: "Your account isn’t ready yet. Refresh and try again.",
+          });
         }
         return;
       }
-      const result = await getConnectedSocialAccounts(workspace.id);
+      const result = await getConnectedSocialAccounts(workspaceId);
       if (sequence === requestSequence) {
-        set({ workspace, accounts: result.accounts, status: "ready", error: null });
+        set({
+          workspaceId,
+          accounts: result.accounts,
+          status: "ready",
+          error: null,
+        });
       }
     } catch (error) {
       if (sequence === requestSequence) {
@@ -57,12 +66,12 @@ export const useSocialAccountStore = create<SocialAccountState>((set, get) => ({
   },
 
   sync: async () => {
-    const workspace = get().workspace;
-    if (!workspace) return get().load(true);
+    const workspaceId = get().workspaceId;
+    if (!workspaceId) return get().load(true);
     set({ status: "loading", error: null });
     const sequence = ++requestSequence;
     try {
-      const result = await syncConnectedSocialAccounts(workspace.id);
+      const result = await syncConnectedSocialAccounts(workspaceId);
       if (sequence === requestSequence) {
         set({ accounts: result.accounts, status: "ready", error: null });
       }
@@ -77,13 +86,13 @@ export const useSocialAccountStore = create<SocialAccountState>((set, get) => ({
   },
 
   disconnect: async (accountId) => {
-    const workspace = get().workspace;
-    if (!workspace) return;
+    const workspaceId = get().workspaceId;
+    if (!workspaceId) return;
     set({ status: "loading", error: null });
     const sequence = ++requestSequence;
     try {
-      await disconnectSocialAccount(workspace.id, accountId);
-      const result = await getConnectedSocialAccounts(workspace.id);
+      await disconnectSocialAccount(workspaceId, accountId);
+      const result = await getConnectedSocialAccounts(workspaceId);
       if (sequence === requestSequence) {
         set({ accounts: result.accounts, status: "ready", error: null });
       }
@@ -100,6 +109,11 @@ export const useSocialAccountStore = create<SocialAccountState>((set, get) => ({
 
   clear: () => {
     requestSequence += 1;
-    set({ workspace: null, accounts: [], status: "idle", error: null });
+    set({
+      workspaceId: null,
+      accounts: [],
+      status: "idle",
+      error: null,
+    });
   },
 }));

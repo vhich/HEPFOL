@@ -114,13 +114,26 @@ export function createPostproxyClient(config: PostproxyClientConfig) {
   async function request<T>(
     path: string,
     options: {
-      method?: "GET" | "POST" | "DELETE";
-      body?: Record<string, unknown>;
+      method?: "GET" | "POST" | "PATCH" | "DELETE";
+      body?: unknown;
+      query?: Record<
+        string,
+        string | number | boolean | readonly string[] | undefined
+      >;
       parse: (raw: unknown) => T;
     },
   ): Promise<T> {
     const method = options.method ?? "GET";
-    const url = `${baseUrl}${path}`;
+    const url = new URL(`${baseUrl}${path}`);
+    for (const [key, value] of Object.entries(options.query ?? {})) {
+      if (value === undefined) continue;
+      if (Array.isArray(value)) {
+        for (const item of value) url.searchParams.append(`${key}[]`, item);
+      } else {
+        url.searchParams.set(key, String(value));
+      }
+    }
+    const hasBody = options.body !== undefined;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const controller = new AbortController();
@@ -132,9 +145,9 @@ export function createPostproxyClient(config: PostproxyClientConfig) {
           headers: {
             Authorization: `Bearer ${apiKey}`,
             Accept: "application/json",
-            ...(options.body ? { "Content-Type": "application/json" } : {}),
+            ...(hasBody ? { "Content-Type": "application/json" } : {}),
           },
-          body: options.body ? JSON.stringify(options.body) : undefined,
+          body: hasBody ? JSON.stringify(options.body) : undefined,
           signal: controller.signal,
         });
 
@@ -220,7 +233,7 @@ export function createPostproxyClient(config: PostproxyClientConfig) {
     createProfileGroup(name: string): Promise<PostproxyProfileGroup> {
       return request("/api/profile_groups", {
         method: "POST",
-        body: { name },
+        body: { profile_group: { name } },
         parse: (raw) =>
           postproxyProfileGroupSchema.parse(unwrapObjectPayload(raw)),
       });
@@ -293,6 +306,210 @@ export function createPostproxyClient(config: PostproxyClientConfig) {
       return request(`/api/profiles/${encodeURIComponent(profileId)}`, {
         method: "DELETE",
         parse: () => undefined,
+      });
+    },
+
+    listPosts(query: {
+      profile_group_id: string;
+      page?: number;
+      per_page?: number;
+      status?: string;
+      scheduled_after?: string;
+      include_media?: boolean;
+    }): Promise<Record<string, unknown>> {
+      return request("/api/posts", {
+        query,
+        parse: (raw) =>
+          z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+      });
+    },
+
+    getPost(postId: string, profileGroupId: string): Promise<Record<string, unknown>> {
+      return request(`/api/posts/${encodeURIComponent(postId)}`, {
+        query: { profile_group_id: profileGroupId },
+        parse: (raw) =>
+          z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+      });
+    },
+
+    createPost(
+      body: Record<string, unknown>,
+      profileGroupId?: string,
+    ): Promise<Record<string, unknown>> {
+      return request("/api/posts", {
+        method: "POST",
+        query: { profile_group_id: profileGroupId },
+        body,
+        parse: (raw) =>
+          z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+      });
+    },
+
+    updatePost(
+      postId: string,
+      profileGroupId: string,
+      body: Record<string, unknown>,
+    ): Promise<Record<string, unknown>> {
+      return request(`/api/posts/${encodeURIComponent(postId)}`, {
+        method: "PATCH",
+        query: { profile_group_id: profileGroupId },
+        body,
+        parse: (raw) =>
+          z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+      });
+    },
+
+    publishDraft(postId: string, profileGroupId: string): Promise<Record<string, unknown>> {
+      return request(`/api/posts/${encodeURIComponent(postId)}/publish`, {
+        method: "POST",
+        query: { profile_group_id: profileGroupId },
+        parse: (raw) =>
+          z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+      });
+    },
+
+    deletePost(
+      postId: string,
+      profileGroupId: string,
+    ): Promise<Record<string, unknown>> {
+      return request(`/api/posts/${encodeURIComponent(postId)}`, {
+        method: "DELETE",
+        query: {
+          profile_group_id: profileGroupId,
+        },
+        parse: (raw) =>
+          raw === null
+            ? {}
+            : z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+      });
+    },
+
+    deletePostOnPlatform(
+      postId: string,
+      profileGroupId: string,
+    ): Promise<Record<string, unknown>> {
+      return request(
+        `/api/posts/${encodeURIComponent(postId)}/delete_on_platform`,
+        {
+          method: "POST",
+          query: { profile_group_id: profileGroupId },
+          parse: (raw) =>
+            raw === null
+              ? {}
+              : z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+        },
+      );
+    },
+
+    listComments(
+      postId: string,
+      profileId: string,
+      query: { page?: number; per_page?: number; from?: string; to?: string } = {},
+    ): Promise<Record<string, unknown>> {
+      return request(`/api/posts/${encodeURIComponent(postId)}/comments`, {
+        query: { profile_id: profileId, ...query },
+        parse: (raw) =>
+          z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+      });
+    },
+
+    createComment(
+      postId: string,
+      profileId: string,
+      body: Record<string, unknown>,
+    ): Promise<Record<string, unknown>> {
+      return request(`/api/posts/${encodeURIComponent(postId)}/comments`, {
+        method: "POST",
+        query: { profile_id: profileId },
+        body,
+        parse: (raw) =>
+          z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+      });
+    },
+
+    commentAction(
+      postId: string,
+      commentId: string,
+      profileId: string,
+      action: "edit" | "delete" | "hide" | "unhide" | "like" | "unlike" | "pin" | "unpin",
+      body?: Record<string, unknown>,
+    ): Promise<Record<string, unknown>> {
+      const method = action === "edit" ? "PATCH" : action === "delete" ? "DELETE" : "POST";
+      const suffix =
+        action === "edit" || action === "delete" ? "" : `/${action}`;
+      return request(
+        `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}${suffix}`,
+        {
+          method,
+          query: { profile_id: profileId },
+          body,
+          parse: (raw) =>
+            raw === null
+              ? {}
+              : z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+        },
+      );
+    },
+
+    listProfileComments(
+      profileId: string,
+      query: {
+        placement_id?: string;
+        page?: number;
+        per_page?: number;
+      } = {},
+    ): Promise<Record<string, unknown>> {
+      return request(`/api/profiles/${encodeURIComponent(profileId)}/comments`, {
+        query,
+        parse: (raw) =>
+          z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+      });
+    },
+
+    createProfileComment(
+      profileId: string,
+      body: Record<string, unknown>,
+    ): Promise<Record<string, unknown>> {
+      return request(`/api/profiles/${encodeURIComponent(profileId)}/comments`, {
+        method: "POST",
+        body,
+        parse: (raw) =>
+          z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+      });
+    },
+
+    deleteProfileComment(
+      profileId: string,
+      commentId: string,
+    ): Promise<Record<string, unknown>> {
+      return request(
+        `/api/profiles/${encodeURIComponent(profileId)}/comments/${encodeURIComponent(commentId)}`,
+        {
+          method: "DELETE",
+          parse: (raw) =>
+            raw === null
+              ? {}
+              : z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+        },
+      );
+    },
+
+    createWebhook(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+      return request("/api/webhooks", {
+        method: "POST",
+        body,
+        parse: (raw) =>
+          z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
+      });
+    },
+
+    deleteWebhook(webhookId: string): Promise<Record<string, unknown>> {
+      return request(`/api/webhooks/${encodeURIComponent(webhookId)}`, {
+        method: "DELETE",
+        parse: (raw) =>
+          raw === null
+            ? {}
+            : z.record(z.string(), z.unknown()).parse(unwrapObjectPayload(raw)),
       });
     },
   };

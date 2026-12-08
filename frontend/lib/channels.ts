@@ -1,19 +1,7 @@
-import type { SocialChannel } from "@/lib/api/types";
-import type { IconType } from "react-icons";
+import type { ConnectedSocialAccount, SocialChannel } from "@/lib/api/types";
+import type { ChannelMeta } from "@/lib/types/channel";
 import { FaFacebook, FaInstagram, FaLinkedin, FaTiktok } from "react-icons/fa";
 import { FaThreads, FaXTwitter } from "react-icons/fa6";
-
-export type ChannelMeta = {
-  id: SocialChannel;
-  label: string;
-  icon: IconType;
-  iconBackground: string;
-  iconForeground: string;
-  /** Account kinds the platform lets a user connect. */
-  accountKinds: string[];
-  /** Max characters for a single post — used by the editor counter. */
-  maxCharacters: number;
-};
 
 /**
  * Single source of truth for the six channels the backend accepts
@@ -26,7 +14,7 @@ export const CHANNELS: ChannelMeta[] = [
     icon: FaFacebook,
     iconBackground: "bg-blue-600",
     iconForeground: "text-white",
-    accountKinds: ["page", "group"],
+    accountKinds: ["page"],
     maxCharacters: 63206,
   },
   {
@@ -84,4 +72,16 @@ export const CHANNELS_BY_ID: Record<SocialChannel, ChannelMeta> =
 
 export function channelLabel(id: SocialChannel): string {
   return CHANNELS_BY_ID[id]?.label ?? id;
+}
+
+export function connectedAccountAvatar(
+  account: ConnectedSocialAccount,
+): string | null {
+  if (account.placements.length === 0) return account.avatar_url;
+
+  return (
+    account.placements.find(
+      (placement) => placement.status === "active" && placement.avatar_url,
+    )?.avatar_url ?? null
+  );
 }

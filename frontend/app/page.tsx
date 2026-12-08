@@ -58,7 +58,7 @@ export default function Home() {
             href="/dashboard/home"
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90"
           >
-            Open workspace
+            Open dashboard
             <ArrowRight className="size-4" />
           </Link>
           <Link

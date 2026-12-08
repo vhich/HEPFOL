@@ -13,8 +13,10 @@ import {
 } from "@/lib/media-rules";
 import { cn } from "@/lib/utils";
 import { type ComposerFile, useComposerStore } from "@/stores/composer-store";
-import { useGenerationStore } from "@/stores/generation-store";
 import { useEntitlementStore } from "@/stores/entitlement-store";
+import { useGenerationStore } from "@/stores/generation-store";
+import { useSocialAccountStore } from "@/stores/social-account-store";
+import { useUiStore } from "@/stores/ui-store";
 import { isUploadBusy, useUploadStore } from "@/stores/upload-store";
 import {
   AlertCircle,
@@ -29,9 +31,13 @@ import {
   X,
 } from "lucide-react";
 import Image from "next/image";
-import { type ChangeEvent, type DragEvent, useRef } from "react";
+import {
+  type ChangeEvent,
+  type DragEvent,
+  type MouseEvent,
+  useRef,
+} from "react";
 import { GeneratedContent } from "../generated-posts/GeneratedContent";
-import { CreditGateNotice } from "../entitlements/CreditGateNotice";
 import { ChannelSelector } from "./ChannelSelector";
 import { CustomizeOptions } from "./CustomizeOptions";
 
@@ -77,6 +83,7 @@ export function GeneratePostFlow() {
   const setStep = useComposerStore((state) => state.setStep);
   const setUploadError = useComposerStore((state) => state.setUploadError);
   const setGenerated = useComposerStore((state) => state.setGenerated);
+  const setPostPreview = useUiStore((state) => state.setPostPreview);
 
   const uploadPhase = useUploadStore((state) => state.phase);
   const uploadMessage = useUploadStore((state) => state.progressMessage);
@@ -93,6 +100,16 @@ export function GeneratePostFlow() {
   const entitlements = useEntitlementStore((state) => state.entitlements);
   const entitlementsStatus = useEntitlementStore((state) => state.status);
   const entitlementLoad = useEntitlementStore((state) => state.load);
+  const accounts = useSocialAccountStore((state) => state.accounts);
+  const accountStatus = useSocialAccountStore((state) => state.status);
+  const connectedPlatforms = new Set(
+    accounts
+      .filter((account) => account.status === "active")
+      .map((account) => account.platform),
+  );
+  const targetChannels = channels.filter((channel) =>
+    connectedPlatforms.has(channel),
+  );
 
   if (isGenerated) {
     return <GeneratedContent />;
@@ -103,7 +120,9 @@ export function GeneratePostFlow() {
   const requiresTextContext = inputType === "images" || inputType === "pdf";
   const subscriptionBlocked =
     entitlements?.tier !== "free_trial" &&
-    ["past_due", "canceled", "expired"].includes(entitlements?.subscriptionStatus ?? "");
+    ["past_due", "canceled", "expired"].includes(
+      entitlements?.subscriptionStatus ?? "",
+    );
   const canRunAi =
     entitlementsStatus === "ready" &&
     Boolean(entitlements?.features.canGeneratePosts) &&
@@ -191,10 +210,9 @@ export function GeneratePostFlow() {
       return;
     }
     const ok = await runGeneration({
-      file:
-        !requiresTextContext && files[0]?.file ? files[0].file : undefined,
+      file: !requiresTextContext && files[0]?.file ? files[0].file : undefined,
       transcript: requiresTextContext ? sourceText : undefined,
-      channels,
+      channels: targetChannels,
       tone,
       language,
       additionalInstructions: entitlements?.features.canUseCustomPrompts
@@ -203,18 +221,23 @@ export function GeneratePostFlow() {
     });
 
     if (ok) {
+      setPostPreview(true);
       setGenerated(true);
     }
   };
 
   const canGenerate =
+    accountStatus === "ready" &&
+    targetChannels.length > 0 &&
     entitlementsStatus === "ready" &&
     Boolean(entitlements?.features.canGeneratePosts) &&
     (entitlements?.totalAvailableCredits ?? 0) > 0 &&
     !(
       entitlements &&
       entitlements.tier !== "free_trial" &&
-      ["past_due", "canceled", "expired"].includes(entitlements.subscriptionStatus)
+      ["past_due", "canceled", "expired"].includes(
+        entitlements.subscriptionStatus,
+      )
     ) &&
     !uploadBusy &&
     !genBusy &&
@@ -224,17 +247,26 @@ export function GeneratePostFlow() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
-      <CreditGateNotice />
+      {/* <CreditGateNotice />
       {entitlementsStatus === "ready" && subscriptionBlocked && (
-          <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
-            Your subscription needs attention before you can generate posts. Update your billing details to continue.
-          </p>
-        )}
-      {entitlementsStatus === "ready" && entitlements?.postproxyBillingActive === false && (
-        <p role="status" className="rounded-xl border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-          Postproxy publishing is temporarily paused. You can continue preparing drafts.
+        <p
+          role="status"
+          className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm"
+        >
+          Your subscription needs attention before you can generate posts.
+          Update your billing details to continue.
         </p>
       )}
+      {entitlementsStatus === "ready" &&
+        entitlements?.postproxyBillingActive === false && (
+          <p
+            role="status"
+            className="rounded-xl border border-border bg-muted/40 p-3 text-sm text-muted-foreground"
+          >
+            Postproxy publishing is temporarily paused. You can continue
+            preparing drafts.
+          </p>
+        )} */}
       {/* Stepper */}
       <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
         {STEPS.map((item, idx) => {
@@ -374,7 +406,7 @@ export function GeneratePostFlow() {
               type="button"
               disabled={!canRunAi}
               size="sm"
-              onClick={(e) => {
+              onClick={(e: MouseEvent<HTMLButtonElement>) => {
                 e.stopPropagation();
                 inputRef.current?.click();
               }}
@@ -404,9 +436,7 @@ export function GeneratePostFlow() {
             <div
               className={cn(
                 "max-h-72 overflow-y-auto rounded-xl border border-border bg-muted/20 p-3",
-                inputType === "images"
-                  ? "grid grid-cols-3 gap-2"
-                  : "space-y-2",
+                inputType === "images" ? "grid grid-cols-3 gap-2" : "space-y-2",
               )}
             >
               {files.map((item) => {
